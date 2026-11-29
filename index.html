@@ -516,7 +516,8 @@
             z-index: 5;
         }
 
-        .home-btn {
+        .home-btn,
+        .locate-btn {
             position: absolute;
             top: 66px;
             left: 10px;
@@ -532,8 +533,11 @@
             justify-content: center;
         }
 
-        .home-btn:hover { background: rgba(15, 23, 42, 0.9); }
-        .home-btn svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+        .locate-btn { top: 122px; }
+        .home-btn:hover,
+        .locate-btn:hover { background: rgba(15, 23, 42, 0.9); }
+        .home-btn svg,
+        .locate-btn svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
         .compass-dial.dynamic { background: #0369a1; }
 
@@ -578,6 +582,9 @@
             </button>
             <button class="home-btn" id="homeBtn" title="Center on location" aria-label="Center on location">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>
+            </button>
+            <button class="locate-btn" id="locateBtn" title="Get Location" aria-label="Get Location">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
             </button>
             <div class="map-winds-dock" id="mapWindsDock">
             <button id="hideWindsBtn">Hide Winds</button>
@@ -1034,6 +1041,7 @@
 
             map.on('zoom', () => { if (mapReady) { layoutWinds(); } });
             map.on('zoomend', () => { if (mapReady) drawCompass(); });
+            document.getElementById('locateBtn').addEventListener('click', () => document.getElementById('getLocationBtn').click());
             document.getElementById('homeBtn').addEventListener('click', () => map.easeTo({ center: [currentLon, currentLat], zoom: DEFAULT_ZOOM, duration: 500 }));
             document.getElementById('compassDial').addEventListener('click', () => setOrientation(orient.mode === 'dynamic' ? 'static' : 'dynamic', true));
             map.on('rotate', () => { if (mapReady) layoutWinds(); });
@@ -1571,7 +1579,7 @@
                 const step = { prev: idx <= 0, next: idx === -1 || idx >= last, now: false }[btn.dataset.hour];
                 btn.disabled = isFetching || step;
             });
-            for (const id of ['updateLocationBtn', 'getLocationBtn', 'pastePlusCodeBtn']) {
+            for (const id of ['updateLocationBtn', 'getLocationBtn', 'pastePlusCodeBtn', 'locateBtn']) {
                 document.getElementById(id).disabled = isFetching;
             }
         }
