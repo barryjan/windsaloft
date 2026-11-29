@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Skydiving Winds Aloft</title>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.20.0/dist/maplibre-gl.css">
     <style>
         * {
             margin: 0;
@@ -25,11 +25,18 @@
             padding: 16px;
         }
 
-        #map {
+        .map-wrap {
             flex: 1;
-            border-radius: 8px;
+            min-width: 0;
             position: relative;
+            border-radius: 8px;
+            overflow: hidden;
             box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        #map {
+            position: absolute;
+            inset: 0;
         }
 
         .sidebar {
@@ -47,13 +54,17 @@
             color: #38bdf8;
         }
 
-        .location-section {
+        .location-section,
+        .map-section,
+        .orientation-section {
             margin-bottom: 20px;
             padding-bottom: 16px;
             border-bottom: 1px solid #334155;
         }
 
-        .location-section h2 {
+        .location-section h2,
+        .map-section h2,
+        .orientation-section h2 {
             font-size: 14px;
             font-weight: 600;
             margin-bottom: 12px;
@@ -147,17 +158,6 @@
             border-bottom: 1px solid #334155;
         }
 
-        .section-label {
-            font-size: 10px;
-            font-weight: 700;
-            color: #94a3b8;
-            padding: 6px;
-            background: #0f172a;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-bottom: 8px;
-        }
-
         .winds-table {
             font-size: 11px;
             width: 100%;
@@ -171,8 +171,14 @@
             border-bottom: 1px solid #334155;
         }
 
-        .winds-table td:nth-child(3),
-        .winds-table td:nth-child(4) {
+        .winds-table th:nth-child(1),
+        .winds-table td:nth-child(1) {
+            width: 24px;
+            padding-right: 0;
+        }
+
+        .winds-table td:nth-child(4),
+        .winds-table td:nth-child(5) {
             text-align: center;
         }
 
@@ -186,13 +192,30 @@
             color: #cbd5e1;
         }
 
-        .winds-table tbody tr.section-label {
-            background: #0f172a;
-            font-weight: 700;
-            color: #94a3b8;
-            font-size: 10px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
+        .winds-table input[type="checkbox"] {
+            cursor: pointer;
+            width: 14px;
+            height: 14px;
+            vertical-align: middle;
+        }
+
+        /* Direction cell: degrees, arrow, cardinal */
+        .wind-direction {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            vertical-align: middle;
+        }
+
+        .wind-arrow {
+            width: 14px;
+            height: 14px;
+            flex: none;
+            color: #38bdf8;
+        }
+
+        .wind-cardinal {
+            color: #cbd5e1;
         }
 
         .layers-section {
@@ -268,22 +291,43 @@
             background: #0369a1;
         }
 
+        /* Map winds table */
         .map-winds-table {
             position: absolute;
             bottom: 16px;
-            left: 50%;
-            transform: translateX(-50%);
+            left: 0;
+            right: 0;
+            margin: 0 auto;
+            transform-origin: bottom center;
             background: rgba(30, 41, 59, 0.85);
             border: 1px solid rgba(52, 65, 85, 0.5);
             border-radius: 8px;
             padding: 12px;
             color: #cbd5e1;
             font-size: 11px;
-            z-index: 500;
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-            max-width: none;
-            width: auto;
-            min-width: 320px;
+            z-index: 5;
+            width: max-content;
+        }
+
+        .map-hours {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+
+        .map-hours button {
+            flex: none;
+            padding: 5px 10px;
+        }
+
+        .map-time {
+            flex: 1;
+            text-align: center;
+            font-size: 12px;
+            font-weight: 600;
+            color: #38bdf8;
+            white-space: nowrap;
         }
 
         .map-winds-columns {
@@ -295,42 +339,118 @@
             flex: 1;
         }
 
-        .map-winds-column h3 {
-            font-size: 12px;
-            font-weight: 600;
-            color: #38bdf8;
-            margin: 0 0 8px 0;
-            padding: 0;
-        }
-
         .map-winds-column table {
             width: 100%;
             border-collapse: collapse;
         }
 
-        .map-winds-column th,
         .map-winds-column td {
             padding: 4px 6px;
             text-align: center;
             border-bottom: 1px solid rgba(52, 65, 85, 0.5);
             white-space: nowrap;
-        }
-
-        .map-winds-column th {
-            background: transparent;
-            font-weight: 600;
-            color: #38bdf8;
-            font-size: 10px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        .map-winds-column td {
             color: #cbd5e1;
+        }
+
+        .map-winds-column td:first-child {
+            color: #38bdf8;
+            font-weight: 600;
+        }
+
+        .map-winds-empty {
+            color: #94a3b8;
+            text-align: center;
+            padding: 4px 0;
+        }
+
+        /* Wind arrow markers on the map */
+        .wind-marker {
+            width: 44px;
+            height: 44px;
+            pointer-events: none;
+        }
+
+        .wind-marker-body {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transform-origin: center;
+        }
+
+        .wind-marker-body svg {
+            width: 100%;
+            height: 100%;
+            opacity: 0.7;
+            display: block;
+        }
+
+        .wind-marker-altitude,
+        .wind-marker-speed {
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #fff;
+            font-weight: 700;
+            white-space: nowrap;
+            text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
+        }
+
+        .wind-marker-altitude {
+            top: 50%;
+            margin-top: -7px;
+            font-size: 10px;
+        }
+
+        .wind-marker-speed {
+            top: 100%;
+            margin-top: -6px;
+            font-size: 9px;
+        }
+
+        .compass-label {
+            color: #fff;
+            font-weight: 700;
+            font-size: 12px;
+            pointer-events: none;
+            text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
         }
 
         .sidebar {
             transition: transform 250ms ease-in-out;
+        }
+
+        .compass-dial {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            width: 48px;
+            height: 48px;
+            padding: 0;
+            border-radius: 50%;
+            border: 2px solid #fff;
+            background: rgba(15, 23, 42, 0.75);
+            z-index: 5;
+        }
+
+        .compass-dial:hover { background: rgba(15, 23, 42, 0.9); }
+
+        .compass-dial svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        @media (max-width: 700px) {
+            .container { padding: 8px; gap: 0; }
+            .sidebar {
+                position: fixed;
+                inset: 8px;
+                width: auto;
+                z-index: 900;
+                padding-top: 64px;
+            }
+            .toggle-btn { top: 8px; right: 8px; width: 44px; height: 44px; font-size: 20px; }
+            .map-winds-table { bottom: 8px; }
         }
 
         .sidebar.collapsed {
@@ -342,22 +462,23 @@
 <body>
     <button class="toggle-btn" id="toggleBtn">›</button>
     <div class="container">
-        <div id="map">
+        <div class="map-wrap">
+            <div id="map"></div>
+            <button class="compass-dial" id="compassDial" title="Reset to north up" aria-label="Reset to north up">
+                <svg viewBox="0 0 48 48" id="compassDialSvg">
+                    <path d="M24 6 L29 24 H19 Z" fill="#ef4444"/>
+                    <path d="M24 42 L19 24 H29 Z" fill="#e2e8f0"/>
+                    <text x="24" y="15" font-size="8" font-weight="700" fill="#fff" text-anchor="middle" transform="translate(0 0)">N</text>
+                </svg>
+            </button>
             <div class="map-winds-table" id="mapWindsTable">
-                <div class="map-winds-columns">
-                    <div class="map-winds-column">
-                        <table id="surfaceToFourK">
-                            <thead></thead>
-                            <tbody></tbody>
-                        </table>
-                    </div>
-                    <div class="map-winds-column">
-                        <table id="fiveKToSeventeenK">
-                            <thead></thead>
-                            <tbody></tbody>
-                        </table>
-                    </div>
+                <div class="map-hours">
+                    <button data-hour="prev">← Hour</button>
+                    <span class="map-time" id="mapTime">--:--</span>
+                    <button data-hour="now">Now</button>
+                    <button data-hour="next">Hour →</button>
                 </div>
+                <div class="map-winds-columns" id="mapWindsColumns"></div>
             </div>
         </div>
         <div class="sidebar" id="sidebar">
@@ -367,6 +488,7 @@
                 <table class="winds-table">
                     <thead>
                         <tr>
+                            <th title="Show on map table"></th>
                             <th>Alt (ft)</th>
                             <th>Dir</th>
                             <th>Spd (kt)</th>
@@ -375,7 +497,7 @@
                     </thead>
                     <tbody id="windsTable">
                         <tr>
-                            <td colspan="4" style="text-align: center; color: #94a3b8;">Click map to view winds</td>
+                            <td colspan="5" style="text-align: center; color: #94a3b8;">Loading winds…</td>
                         </tr>
                     </tbody>
                 </table>
@@ -386,27 +508,51 @@
                     <span id="currentTime">--:-- UTC</span>
                 </div>
                 <div class="time-buttons">
-                    <button id="prevHour">← Hour</button>
-                    <button id="nextHour">Hour →</button>
+                    <button data-hour="prev">← Hour</button>
+                    <button data-hour="next">Hour →</button>
                 </div>
                 <div class="status-message" id="status" style="display: none;"></div>
             </div>
 
             <div class="location-section">
                 <h2>Location</h2>
-                <div class="location-info" style="display: flex; gap: 8px; align-items: center;">
-                    <label>Lat: <input type="number" id="latInput" value="" step="0.0001">°</label>
-                    <label>Lon: <input type="number" id="lonInput" value="" step="0.0001">°</label>
+                <div class="location-info">
+                    <input type="text" id="coordInput" inputmode="decimal" placeholder="Lat, Lon" autocomplete="off" style="width: 100%;">
                 </div>
 
                 <div style="display: flex; gap: 8px; margin-top: 8px;">
                     <button id="updateLocationBtn" style="flex: 1;">Update</button>
                     <button id="getLocationBtn" style="flex: 1;">Get Location</button>
                 </div>
-                
+
                 <div style="display: flex; gap: 8px; margin-top: 8px;">
                     <button id="pastePlusCodeBtn" style="flex: 1;">Paste Plus Code</button>
                 </div>
+            </div>
+
+            <div class="map-section">
+                <h2>Map Layer</h2>
+                <label class="layer-toggle">
+                    <input type="radio" name="baseLayer" value="satellite" checked>
+                    <span class="layer-label">Satellite</span>
+                </label>
+                <label class="layer-toggle">
+                    <input type="radio" name="baseLayer" value="hybrid">
+                    <span class="layer-label">Hybrid</span>
+                </label>
+            </div>
+
+            <div class="orientation-section">
+                <h2>Map Orientation</h2>
+                <label class="layer-toggle">
+                    <input type="radio" name="orientation" value="static" checked>
+                    <span class="layer-label">Static (north up)</span>
+                </label>
+                <label class="layer-toggle">
+                    <input type="radio" name="orientation" value="dynamic">
+                    <span class="layer-label">Dynamic (compass)</span>
+                </label>
+                <div class="status-message" id="orientationStatus" style="display: none;"></div>
             </div>
 
             <div class="layers-section">
@@ -445,497 +591,573 @@
         </div>
     </div>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
     <script src="https://cdn.jsdelivr.net/openlocationcode/latest/openlocationcode.min.js"></script>
 
-    <script>
-        const CARDINAL_DIRECTIONS = [
-            { name: 'N', angle: 0 },
-            { name: 'NNE', angle: 22.5 },
-            { name: 'NE', angle: 45 },
-            { name: 'ENE', angle: 67.5 },
-            { name: 'E', angle: 90 },
-            { name: 'ESE', angle: 112.5 },
-            { name: 'SE', angle: 135 },
-            { name: 'SSE', angle: 157.5 },
-            { name: 'S', angle: 180 },
-            { name: 'SSW', angle: 202.5 },
-            { name: 'SW', angle: 225 },
-            { name: 'WSW', angle: 247.5 },
-            { name: 'W', angle: 270 },
-            { name: 'WNW', angle: 292.5 },
-            { name: 'NW', angle: 315 },
-            { name: 'NNW', angle: 337.5 }
+    <script type="module">
+        // MapLibre 6 ships as an ES module with a separate worker file. A worker must be same-origin,
+        // so the worker file is fetched and started from a blob URL.
+        const MAPLIBRE_BASE = 'https://unpkg.com/maplibre-gl@6.20.0/dist/';
+        const maplibregl = await import(MAPLIBRE_BASE + 'maplibre-gl.mjs');
+        const workerSource = await (await fetch(MAPLIBRE_BASE + 'maplibre-gl-worker.mjs')).text();
+        maplibregl.setWorkerUrl(URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' })));
+
+        const CARDINAL_DIRECTIONS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+
+        // Pressure levels (hPa). 300 and 250 hPa reach past 30,000 ft so the profile can be built up to 30,000 ft AGL.
+        const PRESSURE_LEVELS = [
+            '1000hPa', '975hPa', '950hPa', '925hPa', '900hPa',
+            '850hPa', '800hPa', '750hPa', '700hPa', '650hPa',
+            '600hPa', '550hPa', '500hPa', '450hPa', '400hPa',
+            '300hPa', '250hPa'
         ];
+        const MAX_ALTITUDE_FT = 30000;
+
+        const FORECAST_CACHE_KEY = 'windsAloftForecastCache';
+        const FORECAST_CACHE_VERSION = 2; // bump when the requested variables change
+        const FORECAST_MAX_AGE_MS = 60 * 60 * 1000;
+        const FORECAST_LOCATION_TOLERANCE = 0.01; // degrees, about 1 km, finer than the model grid
+        const SETTINGS_KEY = 'windsAloftLayerSettings';
+        const LOCATION_KEY = 'windsAloftLocation';
+        const DEFAULT_MAP_ALTITUDES = [0, 1000, 2000, 3000, 4000, 5000, 7000, 9000, 11000, 13000];
+
+        // Altitudes drawn as arrows on the map
+        const CANOPY_ALTITUDES = [1000, 2000, 3000, 4000];
+        const UPPER_ALTITUDES = [7000, 9000, 11000, 13000];
+
+        const SURFACE_COLOR = '#ef4444';
+        const CANOPY_COLOR = '#f97316';
+        const UPPER_COLOR = '#a78bfa';
+
+        const ARROW_PATH = 'M12 2l9 19-9-5-9 5z';
+        const WIND_INNER = 60;        // radius of the first ring, px
+        const WIND_OUTER_M = 2800;    // radius of the outermost ring, meters
+        const WIND_BOX = { width: 56, height: 56 };
+        const WIND_FULL_SIZE_ZOOM = 12;
+
+        const COMPASS_RADIUS = 900;   // meters
+        const DEFAULT_ZOOM = 13;      // MapLibre zoom, one level below the old Leaflet zoom of 14
+        const MAX_ZOOM = 15;
+        const TABLE_PAD = 216;        // px of bottom padding so the location sits above the map table
 
         let map = null;
-        let markers = {};
+        let mapReady = false;
         let currentLat = null;
         let currentLon = null;
-        let currentTime = new Date();
-        let proxyIndex = 0;
         let allWindsData = [];
-        let statusTimeout;
-        let isFetching = false;
-        let lastFetchTime = null;
-        let lastFetchLocation = null;
-        let lastFetchHour = null;
-        let compassLayer = null;
         let forecastCache = null;
-        
-        const compassRadius = 900; // meters
-        const defaultZoom = 14
-        const mapLatOffset = -0.007; // positive = north/up, negative = south/down
+        let selectedTimeKey = null;   // forecast hour shown, null means the current hour
+        let isFetching = false;
+        let windMarkers = [];         // { marker, svg, rotation, bearing, ring }
+        let compassLabels = [];
+        let settings = loadSettings();
 
-        function destinationPoint(lat, lon, bearing, distance) {
-            const R = 6371000; // Earth's radius in meters
+        // ---------- Helpers ----------
+        function bearing(deg) { return ((deg % 360) + 360) % 360; }
+
+        function cardinal(deg) {
+            return CARDINAL_DIRECTIONS[Math.round(bearing(deg) / 22.5) % 16];
+        }
+
+        function span(className, text) {
+            const el = document.createElement('span');
+            el.className = className;
+            el.textContent = text;
+            return el;
+        }
+
+        function createDirection(degrees) {
+            const ns = 'http://www.w3.org/2000/svg';
+            const direction = document.createElement('span');
+            direction.className = 'wind-direction';
+            const arrow = document.createElementNS(ns, 'svg');
+            arrow.setAttribute('class', 'wind-arrow');
+            arrow.setAttribute('viewBox', '0 0 16 16');
+            arrow.setAttribute('aria-hidden', 'true');
+            arrow.setAttribute('focusable', 'false');
+
+            const path = document.createElementNS(ns, 'path');
+            path.setAttribute('d', 'M8 14V2 M4 6l4-4 4 4');
+            path.setAttribute('fill', 'none');
+            path.setAttribute('stroke', 'currentColor');
+            path.setAttribute('stroke-width', '1.5');
+            path.setAttribute('stroke-linecap', 'round');
+            path.setAttribute('stroke-linejoin', 'round');
+            // The reported bearing is where the wind comes from; the arrow points where it blows.
+            path.setAttribute('transform', `rotate(${bearing(degrees + 180)} 8 8)`);
+            arrow.append(path);
+            direction.append(arrow, span('wind-cardinal', cardinal(degrees)));
+            return direction;
+        }
+
+        function formatAltitudeLabel(altitude) {
+            return altitude === 0 ? 'S' : (altitude / 1000).toFixed(0) + 'K';
+        }
+
+        function destinationPoint(lat, lon, brg, distance) {
+            const R = 6371000;
             const lat1 = (lat * Math.PI) / 180;
             const lon1 = (lon * Math.PI) / 180;
-            const bearingRad = (bearing * Math.PI) / 180;
-
+            const b = (brg * Math.PI) / 180;
             const lat2 = Math.asin(
                 Math.sin(lat1) * Math.cos(distance / R) +
-                Math.cos(lat1) * Math.sin(distance / R) * Math.cos(bearingRad)
+                Math.cos(lat1) * Math.sin(distance / R) * Math.cos(b)
             );
-
             const lon2 = lon1 + Math.atan2(
-                Math.sin(bearingRad) * Math.sin(distance / R) * Math.cos(lat1),
+                Math.sin(b) * Math.sin(distance / R) * Math.cos(lat1),
                 Math.cos(distance / R) - Math.sin(lat1) * Math.sin(lat2)
             );
-
-            return [(lat2 * 180) / Math.PI, (lon2 * 180) / Math.PI];
+            return [(lon2 * 180) / Math.PI, (lat2 * 180) / Math.PI]; // [lon, lat]
         }
 
-        function drawCompassOverlay(centerLat, centerLon) {
-            if (compassLayer) {
-                map.removeLayer(compassLayer);
+        const statusTimers = {};
+        function showStatus(msg, type, id = 'status') {
+            const el = document.getElementById(id);
+            el.textContent = msg;
+            el.className = `status-message ${type}`;
+            el.style.display = 'block';
+            clearTimeout(statusTimers[id]);
+            if (id !== 'status') statusTimers[id] = setTimeout(() => { el.style.display = 'none'; }, 6000);
+        }
+
+        // ---------- Settings ----------
+        function loadSettings() {
+            try {
+                return JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {};
+            } catch (e) {
+                return {};
             }
-            compassLayer = L.layerGroup().addTo(map);
-            compassLayer.setZIndex(9999);
+        }
 
-            const zoom = map.getZoom();
-            const scale = Math.pow(2.0, defaultZoom - zoom);
-            const radius = Math.max(Math.min(compassRadius * scale, compassRadius), compassRadius / 3);
+        function saveSettings() {
+            settings = {
+                ...settings,
+                uppers: document.getElementById('uppersToggle').checked,
+                canopy: document.getElementById('canopyToggle').checked,
+                compass: document.getElementById('compassToggle').checked,
+                mapTable: document.getElementById('mapTableToggle').checked,
+                speedLabel: document.getElementById('speedLabelToggle').checked
+            };
+            try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* storage unavailable */ }
+        }
 
-            // Draw circle white with black outline
-            L.circle([centerLat, centerLon], {
-                radius,
-                color: '#000000',
-                weight: 1,
-                fillOpacity: 0.0,
-                interactive: false
-            }).addTo(compassLayer);
-            L.circle([centerLat, centerLon], {
-                radius,
-                color: '#ffffff',
-                weight: 2,
-                fillOpacity: 0.0,
-                interactive: false
-            }).addTo(compassLayer);
+        function applySettings() {
+            const ids = { uppers: 'uppersToggle', canopy: 'canopyToggle', compass: 'compassToggle', mapTable: 'mapTableToggle', speedLabel: 'speedLabelToggle' };
+            for (const [key, id] of Object.entries(ids)) {
+                if (typeof settings[key] === 'boolean') document.getElementById(id).checked = settings[key];
+            }
+            const base = settings.baseLayer === 'hybrid' ? 'hybrid' : 'satellite';
+            document.querySelector(`input[name="baseLayer"][value="${base}"]`).checked = true;
+        }
 
-            // Draw ticks every 45°
-            for (let deg = 0; deg < 360; deg += 45) {
-                const isMajorTick = deg % 90 === 0;
-                const tickLen = isMajorTick ? 80 : 40;
-                const innerRadius = radius - tickLen / 2;
-                const outerRadius = radius + tickLen / 2;
+        function getMapAltitudes() {
+            return Array.isArray(settings.mapAltitudes) ? settings.mapAltitudes : DEFAULT_MAP_ALTITUDES;
+        }
 
-                const [innerLat, innerLon] = destinationPoint(centerLat, centerLon, deg, innerRadius);
-                const [outerLat, outerLon] = destinationPoint(centerLat, centerLon, deg, outerRadius);
+        function setMapAltitude(altitude, on) {
+            const set = new Set(getMapAltitudes());
+            on ? set.add(altitude) : set.delete(altitude);
+            settings.mapAltitudes = [...set].sort((a, b) => a - b);
+            try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* storage unavailable */ }
+            updateMapWindsTable();
+        }
 
-                // Black outline + white foreground
-                L.polyline([[innerLat, innerLon], [outerLat, outerLon]], {
-                    color: '#000000',
-                    weight: isMajorTick ? 3 : 2,
-                    opacity: 1
-                }).addTo(compassLayer);
-                L.polyline([[innerLat, innerLon], [outerLat, outerLon]], {
-                    color: '#ffffff',
-                    weight: isMajorTick ? 2.5 : 1.5,
-                    opacity: 0.9
-                }).addTo(compassLayer);
-
-                // Labels on cardinal directions
-                if (deg % 90 === 0) {
-                    const labelText = (deg + '°').padEnd(4, ' ');
-                    const labelOffset = 120;
-                    const [labelLat, labelLon] = destinationPoint(centerLat, centerLon, deg, radius + labelOffset);
-
-                    L.marker([labelLat, labelLon], {
-                        icon: L.divIcon({
-                            className: 'compass-label',
-                            html: `<div style="color: #ffffff; font-weight: bold; font-size: 12px; text-align: center; position: relative; z-index: 10000;">${labelText}</div>`,
-                            iconSize: [40, 20],
-                            iconAnchor: [20, 10]
-                        })
-                    }).addTo(compassLayer);
+        // ---------- Location ----------
+        function loadLocation() {
+            currentLat = 41.2002; // Sussex Airport
+            currentLon = -74.6230;
+            try {
+                const location = JSON.parse(localStorage.getItem(LOCATION_KEY));
+                if (location && Number.isFinite(location.lat) && Number.isFinite(location.lon)) {
+                    currentLat = location.lat;
+                    currentLon = location.lon;
                 }
-            }
+            } catch (e) { /* use the default */ }
+            updateLocation(false);
         }
 
-        function getCacheKey() {
-            return 'windsAloftCache';
-        }
-
-        function loadFromLocalStorage() {
+        function updateLocation(save = true) {
+            document.getElementById('coordInput').value = `${currentLat.toFixed(4)}, ${currentLon.toFixed(4)}`;
+            if (!save) return;
             try {
-                const cached = localStorage.getItem(getCacheKey());
-                if (!cached) return null;
-                return JSON.parse(cached);
-            } catch (e) {
-                return null;
+                localStorage.setItem(LOCATION_KEY, JSON.stringify({ lat: currentLat, lon: currentLon, timestamp: Date.now() }));
+            } catch (e) { /* storage unavailable */ }
+        }
+
+        function moveTo(lat, lon, recenter) {
+            currentLat = lat;
+            currentLon = lon;
+            updateLocation();
+            if (recenter) map.easeTo({ center: [lon, lat], zoom: DEFAULT_ZOOM, duration: 400 });
+            drawCompass();
+            loadForecast();
+        }
+
+        // ---------- Map ----------
+        const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+        const BASE_SOURCES = [
+            ['imagery', ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', '© Esri'],
+            ['hybrid-roads', ESRI + 'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', '© Esri'],
+            ['hybrid-labels', ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', '© Esri']
+        ];
+
+        function setBaseLayer(name) {
+            const hybrid = name === 'hybrid';
+            for (const id of ['hybrid-roads', 'hybrid-labels']) {
+                map.setLayoutProperty(id, 'visibility', hybrid ? 'visible' : 'none');
             }
         }
 
-        function saveToLocalStorage(data, lat, lon, hour) {
-            try {
-                const cacheData = {
-                    data: data,
-                    lat: lat,
-                    lon: lon,
-                    hour: hour,
-                    timestamp: new Date().getTime()
-                };
-                localStorage.setItem(getCacheKey(), JSON.stringify(cacheData));
-            } catch (e) {
-                // Silently fail if localStorage unavailable
-            }
-        }
-
-        function getArrowGraphic(angle) {
-            angle = (parseInt(angle, 10) + 180) % 360;
-            return `<span style="display:inline-block; transform:rotate(${angle}deg);">🡑</span>`;
+        function applyPadding() {
+            const h = document.getElementById('map').clientHeight;
+            map.setPadding({ top: 0, left: 0, right: 0, bottom: Math.round(Math.min(TABLE_PAD, h * 0.4)) });
         }
 
         function initMap() {
             loadLocation();
-            map = L.map('map').setView([currentLat+mapLatOffset, currentLon], defaultZoom);
+            applySettings();
 
-            const esriImagery = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-                attribution: '© Esri',
-                maxZoom: 16
+            map = new maplibregl.Map({
+                container: 'map',
+                style: { version: 8, sources: {}, layers: [] },
+                center: [currentLon, currentLat],
+                zoom: DEFAULT_ZOOM,
+                maxZoom: MAX_ZOOM,
+                attributionControl: { compact: true },
+                dragRotate: false,
+                pitchWithRotate: false
             });
-            
-            const openStreetMap = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '© OpenStreetMap contributors',
-                maxZoom: 16
+            map.touchZoomRotate.disableRotation();
+            map.touchPitch.disable();
+            map.keyboard.disableRotation();
+
+            map.on('load', () => {
+                for (const [id, url, attribution] of BASE_SOURCES) {
+                    map.addSource(id, { type: 'raster', tiles: [url], tileSize: 256, maxzoom: 17, attribution });
+                    map.addLayer({ id, type: 'raster', source: id, layout: { visibility: id === 'imagery' ? 'visible' : 'none' } });
+                }
+                setBaseLayer(settings.baseLayer);
+                addCompassLayers();
+                applyPadding();
+                map.jumpTo({ center: [currentLon, currentLat] });
+                mapReady = true;
+                drawCompass();
+                updateMarkers();
+                restoreOrientation();
             });
-            
-            const baseMaps = {
-                'Satellite': esriImagery,
-                'OpenStreetMap': openStreetMap
+
+            map.on('zoom', () => { if (mapReady) { layoutWinds(); } });
+            map.on('zoomend', () => { if (mapReady) drawCompass(); });
+            document.getElementById('compassDial').addEventListener('click', () => setOrientation('static'));
+            map.on('rotate', () => { if (mapReady) layoutWinds(); });
+            map.on('resize', () => { if (mapReady) { applyPadding(); layoutWinds(); drawCompass(); } renderMapWindsTable(); });
+
+            map.on('dblclick', e => {
+                if (isFetching) return;
+                moveTo(e.lngLat.lat, e.lngLat.lng, false);
+            });
+
+            bindControls();
+            loadForecast();
+        }
+
+        // ---------- Compass overlay ----------
+        function addCompassLayers() {
+            const empty = { type: 'FeatureCollection', features: [] };
+            map.addSource('compass-circle', { type: 'geojson', data: empty });
+            map.addSource('compass-ticks', { type: 'geojson', data: empty });
+            const line = (id, source, color, width, opacity = 1) => map.addLayer({
+                id, type: 'line', source,
+                layout: { 'line-cap': 'butt' },
+                paint: { 'line-color': color, 'line-width': width, 'line-opacity': opacity }
+            });
+            line('compass-circle-outline', 'compass-circle', '#000000', 1);
+            line('compass-circle-line', 'compass-circle', '#ffffff', 2);
+            line('compass-ticks-outline', 'compass-ticks', '#000000', ['case', ['get', 'major'], 3, 2]);
+            line('compass-ticks-line', 'compass-ticks', '#ffffff', ['case', ['get', 'major'], 2.5, 1.5], 0.9);
+        }
+
+        function compassVisible() {
+            return document.getElementById('compassToggle').checked;
+        }
+
+        function metersPerPixel() {
+            return 40075016.686 * Math.cos(currentLat * Math.PI / 180) / (512 * Math.pow(2, map.getZoom()));
+        }
+
+        // Smaller side of the map area above the bottom padding, in px
+        function availablePx() {
+            const el = document.getElementById('map');
+            return Math.min(el.clientWidth, el.clientHeight - map.getPadding().bottom);
+        }
+
+        function drawCompass() {
+            if (!mapReady) return;
+            const visibility = compassVisible() ? 'visible' : 'none';
+            for (const id of ['compass-circle-outline', 'compass-circle-line', 'compass-ticks-outline', 'compass-ticks-line']) {
+                map.setLayoutProperty(id, 'visibility', visibility);
+            }
+            compassLabels.forEach(m => m.remove());
+            compassLabels = [];
+            if (!compassVisible()) return;
+
+            const scale = Math.pow(2, DEFAULT_ZOOM - map.getZoom());
+            let radius = Math.max(Math.min(COMPASS_RADIUS * scale, COMPASS_RADIUS), COMPASS_RADIUS / 3);
+            // On small screens the ring must stay inside the visible map.
+            radius = Math.min(radius, availablePx() * 0.33 * metersPerPixel());
+
+            const ring = [];
+            for (let deg = 0; deg <= 360; deg += 5) ring.push(destinationPoint(currentLat, currentLon, deg, radius));
+            map.getSource('compass-circle').setData({
+                type: 'FeatureCollection',
+                features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: ring } }]
+            });
+
+            const ticks = [];
+            for (let deg = 0; deg < 360; deg += 45) {
+                const major = deg % 90 === 0;
+                const len = major ? 80 : 40;
+                ticks.push({
+                    type: 'Feature',
+                    properties: { major },
+                    geometry: {
+                        type: 'LineString',
+                        coordinates: [
+                            destinationPoint(currentLat, currentLon, deg, radius - len / 2),
+                            destinationPoint(currentLat, currentLon, deg, radius + len / 2)
+                        ]
+                    }
+                });
+                if (major) {
+                    const element = document.createElement('div');
+                    element.className = 'compass-label';
+                    element.textContent = deg + '°';
+                    compassLabels.push(new maplibregl.Marker({ element })
+                        .setLngLat(destinationPoint(currentLat, currentLon, deg, radius + 120)).addTo(map));
+                }
+            }
+            map.getSource('compass-ticks').setData({ type: 'FeatureCollection', features: ticks });
+        }
+
+        // ---------- Wind arrows ----------
+        function windElement(color, altitude, wind, rotation) {
+            const element = document.createElement('div');
+            element.className = 'wind-marker';
+            element.title = `${altitude === 0 ? 'Surface' : altitude + ' ft'}: ${Math.round(wind.direction)}° (${cardinal(wind.direction)}) @ ${Math.round(wind.speed)} kt`;
+
+            const body = document.createElement('div');
+            body.className = 'wind-marker-body';
+
+            const ns = 'http://www.w3.org/2000/svg';
+            const svg = document.createElementNS(ns, 'svg');
+            svg.setAttribute('viewBox', '0 0 24 24');
+            const path = document.createElementNS(ns, 'path');
+            path.setAttribute('d', ARROW_PATH);
+            path.setAttribute('fill', color);
+            path.setAttribute('stroke', 'rgba(0,0,0,0.3)');
+            path.setAttribute('stroke-width', '0.6');
+            svg.append(path);
+
+            body.append(svg, span('wind-marker-altitude', formatAltitudeLabel(altitude)));
+            if (document.getElementById('speedLabelToggle').checked) {
+                body.append(span('wind-marker-speed', Math.round(wind.speed) + ' kts'));
+            }
+            element.append(body);
+            return { element, body, svg };
+        }
+
+        function updateMarkers() {
+            if (!mapReady) return;
+            windMarkers.forEach(({ marker }) => marker.remove());
+            windMarkers = [];
+            if (!allWindsData.length) return;
+
+            const byAltitude = new Map(allWindsData.map(w => [w.altitude, w]));
+            const center = [currentLon, currentLat];
+            const add = (color, altitude, flip, ring) => {
+                const wind = byAltitude.get(altitude);
+                if (!wind) return;
+                // The wind direction is where it comes from. The surface arrow points that way as is; the others are flipped to point where the wind blows.
+                const rotation = flip ? bearing(wind.direction + 180) : bearing(wind.direction);
+                const { element, body, svg } = windElement(color, altitude, wind, rotation);
+                const marker = new maplibregl.Marker({ element }).setLngLat(center).addTo(map);
+                windMarkers.push({ marker, body, svg, rotation, bearing: wind.direction, ring });
             };
 
-            esriImagery.addTo(map);
-            map.zoomControl.remove();
-            applyLayerSettings();
-
-            map.on('zoomend', () => {
-                updateMarkers();
-
-                if (document.getElementById('compassToggle').checked) {
-                    drawCompassOverlay(currentLat, currentLon);
-                }
-            });
-
-            L.control.layers(baseMaps, null, { position: 'topleft' }).addTo(map);
-
-            if (document.getElementById('compassToggle').checked) {
-                drawCompassOverlay(currentLat, currentLon);
-            }
-            
-            loadForecast();
-
-            const toggleBtn = document.getElementById('toggleBtn');
-            const sidebar = document.getElementById('sidebar');
-            toggleBtn.addEventListener('click', () => {
-                if (sidebar.style.display === 'none') {
-                    sidebar.style.display = 'block';
-                    toggleBtn.textContent = '‹';
-                    map.invalidateSize();
-                } else {
-                    sidebar.style.display = 'none';
-                    toggleBtn.textContent = '›';
-                    map.invalidateSize();
-                }
-            });
-
-            map.on('dblclick', (e) => {
-                const mapContainer = map.getContainer();
-                if (L.DomUtil.hasClass(mapContainer, 'ruler-map')) return;
-                if (isFetching) return;
-                
-                currentLat = e.latlng.lat;
-                currentLon = e.latlng.lng;
-                updateLocation();
-                drawCompassOverlay(currentLat, currentLon);
-
-                loadForecast();
-            });
-
-            document.getElementById('prevHour').addEventListener('click', () => {
-                if (isFetching) return;
-
-                const { start } = getDayBounds(currentTime);
-                const prevTime = new Date(currentTime);
-                prevTime.setHours(prevTime.getHours() - 1);
-
-                if (prevTime <= start) return;
-
-                currentTime = prevTime;
-                loadForecast();
-            });
-
-            document.getElementById('nextHour').addEventListener('click', () => {
-                if (isFetching) return;
-
-                const { end } = getDayBounds(currentTime);
-                const nextTime = new Date(currentTime);
-                nextTime.setHours(nextTime.getHours() + 1);
-
-                if (nextTime > end) return;
-
-                currentTime = nextTime;
-                loadForecast();
-            });
-
-            document.getElementById('updateLocationBtn').addEventListener('click', () => {
-                if (!isFetching) {
-                    const newLat = parseFloat(document.getElementById('latInput').value);
-                    const newLon = parseFloat(document.getElementById('lonInput').value);
-                    
-                    if (isNaN(newLat) || isNaN(newLon) || newLat < -90 || newLat > 90 || newLon < -180 || newLon > 180) {
-                        showStatus('Invalid coordinates', 'error');
-                        return;
-                    }
-
-                    currentLat = newLat;
-                    currentLon = newLon;
-                    updateLocation();
-                    map.setView([currentLat+mapLatOffset, currentLon], defaultZoom);
-                    drawCompassOverlay(currentLat, currentLon);
-                    loadForecast();
-                }
-            });
-
-            document.getElementById('getLocationBtn').addEventListener('click', () => {
-                if (!navigator.geolocation || isFetching) return;
-
-                navigator.geolocation.getCurrentPosition(
-                    (position) => {
-                        currentLat = position.coords.latitude;
-                        currentLon = position.coords.longitude;
-
-                        updateLocation();
-                        map.setView([currentLat + mapLatOffset, currentLon], defaultZoom);
-                        drawCompassOverlay(currentLat, currentLon);
-                        loadForecast();
-                    },
-                    () => {
-                        showStatus('Unable to get current location', 'error');
-                    }
-                );
-            });
-
-            document.getElementById('pastePlusCodeBtn').addEventListener('click', async () => {
-                try {
-                    const text = await navigator.clipboard.readText();
-                    const { lat, lon } = await plusCodeToLatLon(text);
-
-                    document.querySelector('#latInput').value = lat.toFixed(4);
-                    document.querySelector('#lonInput').value = lon.toFixed(4);
-
-                    showStatus('Loaded plus code', 'success');
-
-                    document.getElementById('updateLocationBtn').click();
-
-                } catch (err) {
-                    showStatus(err.message, 'error');
-                }
-            });
-
-            document.getElementById('uppersToggle').addEventListener('change', () => {
-                saveLayerSettings();
-                updateMarkers();
-            });
-
-            document.getElementById('canopyToggle').addEventListener('change', () => {
-                saveLayerSettings();
-                updateMarkers();
-            });
-
-            document.getElementById('speedLabelToggle').addEventListener('change', () => {
-                saveLayerSettings();
-                updateMarkers();
-            });
-
-            document.getElementById('compassToggle').addEventListener('change', (e) => {
-                if (e.target.checked) {
-                    drawCompassOverlay(currentLat, currentLon);
-                } else {
-                    if (compassLayer) {
-                        map.removeLayer(compassLayer);
-                        compassLayer = null;
-                    }
-                }
-                saveLayerSettings();
-            });
-
-            function updateMapTableVisibility() {
-                const mapTable = document.getElementById('mapWindsTable');
-                const visible = document.getElementById('mapTableToggle').checked;
-                mapTable.style.display = visible ? 'block' : 'none';
-            }
-
-            document.getElementById('mapTableToggle').addEventListener('change', () => {
-                updateMapTableVisibility();
-                saveLayerSettings();
-            });
-            updateMapTableVisibility();
+            add(SURFACE_COLOR, 0, false, false);
+            if (document.getElementById('canopyToggle').checked) CANOPY_ALTITUDES.forEach(a => add(CANOPY_COLOR, a, true, true));
+            if (document.getElementById('uppersToggle').checked) UPPER_ALTITUDES.forEach(a => add(UPPER_COLOR, a, true, true));
+            layoutWinds();
         }
 
-        function showStatus(msg, type, permanent = false) {
-            const statusEl = document.getElementById('status');
-            statusEl.textContent = msg;
-            statusEl.className = `status-message ${type}`;
-            statusEl.style.display = 'block';
+        // Rings grow outward from the surface arrow, tied to the map scale. Arrows keep full size from
+        // WIND_FULL_SIZE_ZOOM upward and shrink below it. Arrows are pushed outward wherever two would overlap.
+        function layoutWinds() {
+            if (!mapReady || !windMarkers.length) return;
+            const zoom = map.getZoom();
+            const mapBearing = map.getBearing();
+            const outer = WIND_OUTER_M / metersPerPixel();
+            const scale = Math.min(1, Math.pow(2, zoom - WIND_FULL_SIZE_ZOOM));
+            const inner = WIND_INNER * scale;
+            const width = WIND_BOX.width * scale;
+            const height = WIND_BOX.height * scale;
 
-            if (statusTimeout) clearTimeout(statusTimeout);
+            windMarkers.forEach(m => {
+                m.body.style.transform = `scale(${scale})`;
+                m.svg.style.transform = `rotate(${m.rotation - mapBearing}deg)`;
+            });
+            document.getElementById('compassDialSvg').style.transform = `rotate(${-mapBearing}deg)`;
+
+            const rings = windMarkers.filter(m => m.ring);
+            const placed = windMarkers.some(m => !m.ring) ? [[0, 0]] : [];
+            let previous = 0;
+            rings.forEach((m, i) => {
+                const direction = (m.bearing - mapBearing) * Math.PI / 180;
+                let radius = Math.max(inner + Math.max(0, outer - inner) * i / Math.max(rings.length - 1, 1), previous);
+                const at = r => [Math.sin(direction) * r, -Math.cos(direction) * r];
+                while (placed.some(([x, y]) => Math.abs(at(radius)[0] - x) < width && Math.abs(at(radius)[1] - y) < height)) radius += 4;
+                previous = radius;
+                placed.push(at(radius));
+                m.marker.setOffset(at(radius));
+            });
         }
-        
-        function getDayBounds(date) {
-            const start = new Date(date);
-            start.setHours(0, 0, 0, 0); // 12:00 AM
 
-            const end = new Date(date);
-            end.setHours(24, 0, 0, 0); // 12:00 AM
+        // ---------- Orientation (static / compass) ----------
+        const orient = { mode: 'static', heading: null, last: null, listening: false, frame: 0, watchdog: 0 };
 
-            return { start, end };
+        function screenAngle() {
+            return (screen.orientation && screen.orientation.angle) || window.orientation || 0;
         }
 
-        function updateButtonStates() {
-            const prevBtn = document.getElementById('prevHour');
-            const nextBtn = document.getElementById('nextHour');
-            const updateBtn = document.getElementById('updateLocationBtn');
-            const locationBtn = document.getElementById('getLocationBtn');
-            const pasteBtn = document.getElementById('pastePlusCodeBtn');
-            
-            if (isFetching) {
-                prevBtn.disabled = true;
-                nextBtn.disabled = true;
-                updateBtn.disabled = true;
-                locationBtn.disabled = true;
-                pasteBtn.disabled = true;
+        function onOrientation(e) {
+            let heading;
+            if (typeof e.webkitCompassHeading === 'number') heading = e.webkitCompassHeading;
+            else if ((e.absolute || e.type === 'deviceorientationabsolute') && e.alpha !== null) heading = 360 - e.alpha;
+            else return;
+
+            clearTimeout(orient.watchdog);
+            heading = bearing(heading + screenAngle());
+            if (orient.heading === null) {
+                orient.heading = heading;
             } else {
-                prevBtn.disabled = false;
-                nextBtn.disabled = false;
-                updateBtn.disabled = false;
-                locationBtn.disabled = false;
-                pasteBtn.disabled = false;
+                const diff = ((heading - orient.heading + 540) % 360) - 180;
+                orient.heading = bearing(orient.heading + diff * 0.2);
             }
+            if (orient.frame) return;
+            orient.frame = requestAnimationFrame(() => {
+                orient.frame = 0;
+                if (orient.mode !== 'dynamic' || orient.heading === null) return;
+                const diff = orient.last === null ? 360 : Math.abs(((orient.heading - orient.last + 540) % 360) - 180);
+                if (diff < 1) return;
+                orient.last = orient.heading;
+                map.setBearing(orient.heading);
+            });
         }
 
-        function getCardinalDirection(degrees) {
-            const normalized = ((degrees + 360) % 360);
-            let closest = CARDINAL_DIRECTIONS[0];
-            let minDiff = Math.abs(normalized - closest.angle);
+        function stopCompass() {
+            window.removeEventListener('deviceorientationabsolute', onOrientation);
+            window.removeEventListener('deviceorientation', onOrientation);
+            clearTimeout(orient.watchdog);
+            orient.listening = false;
+            orient.heading = null;
+            orient.last = null;
+        }
 
-            for (let dir of CARDINAL_DIRECTIONS) {
-                const diff = Math.abs(normalized - dir.angle);
-                if (diff < minDiff) {
-                    minDiff = diff;
-                    closest = dir;
+        async function startCompass() {
+            if (!window.DeviceOrientationEvent) throw new Error('This device has no orientation sensor.');
+            if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+                const result = await DeviceOrientationEvent.requestPermission();
+                if (result !== 'granted') throw new Error('Compass permission was denied.');
+            }
+            stopCompass();
+            window.addEventListener('deviceorientationabsolute', onOrientation);
+            window.addEventListener('deviceorientation', onOrientation);
+            orient.listening = true;
+            orient.watchdog = setTimeout(() => {
+                setOrientation('static');
+                showStatus('No compass readings received. Orientation set to static.', 'error', 'orientationStatus');
+            }, 3000);
+        }
+
+        async function setOrientation(mode, interactive = false) {
+            if (mode === 'dynamic') {
+                try {
+                    await startCompass();
+                    orient.mode = 'dynamic';
+                } catch (err) {
+                    mode = 'static';
+                    showStatus(err.message || 'Compass unavailable.', 'error', 'orientationStatus');
                 }
             }
-            return closest;
+            if (mode === 'static') {
+                orient.mode = 'static';
+                stopCompass();
+                if (mapReady) map.easeTo({ bearing: 0, duration: 300 });
+            }
+            document.querySelector(`input[name="orientation"][value="${orient.mode}"]`).checked = true;
+            settings.orientation = orient.mode;
+            try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* storage unavailable */ }
+        }
+
+        function restoreOrientation() {
+            if (settings.orientation !== 'dynamic') return;
+            // iOS only allows the compass after a tap, so a saved dynamic mode starts again when the user taps it.
+            if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                document.querySelector('input[name="orientation"][value="static"]').checked = true;
+                showStatus('Tap Dynamic to turn the compass on.', 'success', 'orientationStatus');
+                return;
+            }
+            setOrientation('dynamic');
+        }
+
+        // ---------- Time ----------
+        function nowKey(timezone) {
+            const parts = new Intl.DateTimeFormat('en-CA', {
+                timeZone: timezone || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23'
+            }).formatToParts(new Date()).reduce((o, p) => (o[p.type] = p.value, o), {});
+            return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:00`;
+        }
+
+        function selectedIndex(data) {
+            const times = data.hourly.time;
+            const selected = selectedTimeKey ? times.indexOf(selectedTimeKey) : -1;
+            return selected !== -1 ? selected : times.indexOf(nowKey(data.timezone));
         }
 
         function updateTimeDisplay(forecastTimeStr, timezone) {
-            if (!forecastTimeStr) {
-                document.getElementById("currentTime").textContent = "---- -- ----";
-                return;
-            }
+            const text = (() => {
+                if (!forecastTimeStr) return '---- -- ----';
+                const [datePart, timePart] = forecastTimeStr.split('T');
+                let [hour, minute] = timePart.split(':').map(Number);
+                const ampm = hour >= 12 ? 'PM' : 'AM';
+                const hour12 = hour % 12 || 12;
+                const label = `${String(hour12).padStart(2, '0')}:${String(minute).padStart(2, '0')} ${ampm}`;
 
-            // forecastTimeStr is already local to the forecast location when timezone=auto
-            // Example: "2026-05-05T18:00"
-            const [datePart, timePart] = forecastTimeStr.split("T");
-            let [hour, minute] = timePart.split(":").map(Number);
+                const nowLocal = new Date(new Date().toLocaleString('en-US', { timeZone: timezone || 'UTC' }));
+                const [yyyy, mm, dd] = datePart.split('-').map(Number);
+                const validLocal = new Date(yyyy, mm - 1, dd, hour, minute, 0);
+                const minDiff = Math.round((nowLocal.getTime() - validLocal.getTime()) / 60000);
 
-            const ampm = hour >= 12 ? "PM" : "AM";
-            hour = hour % 12 || 12;
-
-            const localTimeStr = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")} ${ampm}`;
-
-            // Optional "valid now / in X min / X min ago"
-            const tz = timezone || "UTC";
-            const nowLocal = new Date(new Date().toLocaleString("en-US", { timeZone: tz }));
-
-            const [yyyy, mm, dd] = datePart.split("-").map(Number);
-            const [hh, min] = timePart.split(":").map(Number);
-            const validLocal = new Date(yyyy, mm - 1, dd, hh, min, 0);
-
-            const minDiff = Math.round((nowLocal.getTime() - validLocal.getTime()) / 60000);
-
-            let diffString;
-            if (Math.abs(minDiff) <= 5) {
-                diffString = "Valid now";
-            } else if (minDiff > 0) {
-                diffString = `Valid ${minDiff} min ago`;
-            } else {
-                diffString = `Valid in ${Math.abs(minDiff)} min`;
-            }
-
-            document.getElementById("currentTime").textContent = `${localTimeStr} ${diffString}`;
+                let diff;
+                if (Math.abs(minDiff) <= 5) diff = 'Valid now';
+                else if (minDiff > 0) diff = `Valid ${minDiff} min ago`;
+                else diff = `Valid in ${Math.abs(minDiff)} min`;
+                return `${label} ${diff}`;
+            })();
+            document.getElementById('currentTime').textContent = text;
+            document.getElementById('mapTime').textContent = text;
         }
 
-        function loadLocation() {
-            try {
-                const cached = localStorage.getItem('windsAloftLocation');
-                if (cached) {
-                    const location = JSON.parse(cached);
-                    currentLat = location.lat;
-                    currentLon = location.lon;
-                }
-            } catch (e) {
-                if (navigator.geolocation) {
-                    navigator.geolocation.getCurrentPosition(
-                        (position) => {
-                            currentLat = position.coords.latitude;
-                            currentLon = position.coords.longitude;
-                            updateLocation();
-                        },
-                        () => {
-                            // Sussex Airport
-                            currentLat = 41.2002;
-                            currentLon = -74.6230;
-                            updateLocation(false);
-                        }
-                    );
-                }
-            }
-
-            updateLocation();
+        function stepHour(step) {
+            if (isFetching || !forecastCache) return;
+            const { data } = forecastCache;
+            const idx = selectedIndex(data) + step;
+            if (idx < 0 || idx >= data.hourly.time.length) return;
+            selectedTimeKey = data.hourly.time[idx];
+            loadForecast();
         }
 
-        function updateLocation(saveToStorage = true) {
-            document.getElementById('latInput').value = currentLat.toFixed(4);
-            document.getElementById('lonInput').value = currentLon.toFixed(4);
-
-            if (saveToStorage) {
-                try {
-                    localStorage.setItem('windsAloftLocation', JSON.stringify({
-                        lat: currentLat,
-                        lon: currentLon,
-                        timestamp: new Date().getTime()
-                    }));
-                } catch (e) {
-                    // Silently fail if localStorage unavailable
-                }
-            }
-        }
-
+        // ---------- Forecast fetch, cache, profile ----------
         function metersToFeet(m) { return m * 3.280839895; }
-        function feetToMeters(ft) { return ft / 3.280839895; }
 
         function lerp(x1, y1, x2, y2, x) {
             if (x2 === x1) return y1;
@@ -943,668 +1165,336 @@
         }
 
         function lerpDir(h1, d1, h2, d2, h) {
-            let delta = d2 - d1;
+            const delta = d2 - d1;
             if (delta > 180) d2 -= 360;
             if (delta < -180) d2 += 360;
-            const val = lerp(h1, d1, h2, d2, h);
-            return (val + 360) % 360;
+            return (lerp(h1, d1, h2, d2, h) + 360) % 360;
         }
-        
-        function getSelectedHourIndex(hourlyTimes, timezone, selectedTime) {
-            if (!Array.isArray(hourlyTimes) || hourlyTimes.length === 0) return -1;
 
-            const local = new Date(
-                selectedTime.toLocaleString("en-US", { timeZone: timezone || "UTC" })
-            );
-
-            const yyyy = local.getFullYear();
-            const mm = String(local.getMonth() + 1).padStart(2, "0");
-            const dd = String(local.getDate()).padStart(2, "0");
-            const hh = String(local.getHours()).padStart(2, "0");
-
-            const key = `${yyyy}-${mm}-${dd}T${hh}:00`;
-            return hourlyTimes.indexOf(key);
-        }
-        
         async function fetchForecast(lat, lon) {
-          const PRESSURE_LEVELS = [
-            "1000hPa", "975hPa", "950hPa", "925hPa", "900hPa",
-            "850hPa", "800hPa", "750hPa", "700hPa", "650hPa",
-            "600hPa", "550hPa", "500hPa", "450hPa", "400hPa"
-          ];
-
-          const hourlyVars = [
-            ...PRESSURE_LEVELS.map(l => `geopotential_height_${l}`),
-            ...PRESSURE_LEVELS.map(l => `wind_direction_${l}`),
-            ...PRESSURE_LEVELS.map(l => `wind_speed_${l}`),
-            ...PRESSURE_LEVELS.map(l => `temperature_${l}`)
-          ];
-
-          const params = new URLSearchParams({
-            latitude: String(lat),
-            longitude: String(lon),
-            hourly: hourlyVars.join(","),
-            models: "best_match",
-            forecast_days: "1",
-            timezone: "auto",
-            wind_speed_unit: "kn"
-          });
-
-          const baseUrl = "https://api.open-meteo.com/v1/forecast";
-          const url = `${baseUrl}?${params.toString()}`;
-          const res = await fetch(url);
-          
-          if (!res.ok) throw new Error(`Forecast request failed: HTTP ${res.status}`);
-          return { data: await res.json(), pressureLevels: PRESSURE_LEVELS };
-        }
-
-        function buildModelLevels(data, pressureLevels, idx) {
-            const elevationM = Number(data.elevation) || 0;
-
-            const levels = pressureLevels.map(level => {
-                const geoKey = `geopotential_height_${level}`;
-                const dirKey = `wind_direction_${level}`;
-                const spdKey = `wind_speed_${level}`;
-                const tmpKey = `temperature_${level}`;
-
-                const geopotentialMslM = Number(data.hourly[geoKey][idx]);
-                const heightAglFt = metersToFeet(geopotentialMslM - elevationM);
-                const windDirectionDeg = Number(data.hourly[dirKey][idx]);
-                const windSpeedKt = Number(data.hourly[spdKey][idx]);
-                const windTempC = Number(data.hourly[tmpKey][idx]);
-
-                return {
-                    level,
-                    height_ft: heightAglFt,
-                    wind_direction_deg: windDirectionDeg,
-                    wind_speed_kt: windSpeedKt,
-                    wind_temp_c: windTempC
-                };
-            }).filter(l => Number.isFinite(l.height_ft))
-              .sort((a, b) => a.height_ft - b.height_ft);
-
-            return {
-                time: data.hourly.time[idx],
-                elevation_m: elevationM,
-                levels
-            };
-        }
-
-        function buildRawMaps(modelLevels, data, idx) {
-            const altFtRaw = [];
-            const directionRaw = {};
-            const speedRaw = {};
-            const tempRaw = {};
-
-            modelLevels.levels.forEach(row => {
-                const h = Math.round(row.height_ft);
-                altFtRaw.push(h);
-                directionRaw[h] = row.wind_direction_deg;
-                speedRaw[h] = row.wind_speed_kt;
-                tempRaw[h] = row.wind_temp_c;
+            const hourlyVars = ['geopotential_height', 'wind_direction', 'wind_speed', 'temperature']
+                .flatMap(name => PRESSURE_LEVELS.map(l => `${name}_${l}`));
+            const params = new URLSearchParams({
+                latitude: String(lat),
+                longitude: String(lon),
+                hourly: hourlyVars.join(','),
+                models: 'best_match',
+                forecast_days: '2', // today and tomorrow, so the hour buttons can cross midnight
+                timezone: 'auto',
+                wind_speed_unit: 'kn'
             });
-
-            return { altFtRaw, directionRaw, speedRaw, tempRaw };
+            const res = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`);
+            if (!res.ok) throw new Error(`Forecast request failed: HTTP ${res.status}`);
+            return res.json();
         }
 
-        function buildInterpolatedProfile(raw) {
-            const TARGET_ALT_FT = [];
-            for (let a = 0; a <= 17000; a += 1000) TARGET_ALT_FT.push(a);
-
-            const altFtRawSorted = [...raw.altFtRaw].sort((a, b) => a - b);
-
-            const points = altFtRawSorted.map(h => ({
-                height: h,
-                dir: raw.directionRaw[h],
-                spd: raw.speedRaw[h],
-                tmp: raw.tempRaw[h]
-            }));
-
-            function interpVar(target, key) {
-                const n = points.length;
-
-                if (target <= points[0].height) {
-                    // downward extrapolation from first two levels
-                    const p1 = points[0];
-                    const p2 = points[1];
-                    if (key === "dir") return lerpDir(p1.height, p1.dir, p2.height, p2.dir, target);
-                    return lerp(p1.height, p1[key], p2.height, p2[key], target);
-                }
-
-                for (let i = 0; i < n - 1; i++) {
-                    const p1 = points[i];
-                    const p2 = points[i + 1];
-                    if (target >= p1.height && target <= p2.height) {
-                        if (key === "dir") return lerpDir(p1.height, p1.dir, p2.height, p2.dir, target);
-                        return lerp(p1.height, p1[key], p2.height, p2[key], target);
-                    }
-                }
-
-                // above top: clamp
-                return points[n - 1][key];
+        function loadForecastCache() {
+            try {
+                const cache = JSON.parse(localStorage.getItem(FORECAST_CACHE_KEY));
+                const valid = cache && cache.version === FORECAST_CACHE_VERSION &&
+                    Number.isFinite(cache.lat) && Number.isFinite(cache.lon) && Number.isFinite(cache.fetchedAt) &&
+                    Array.isArray(cache.data?.hourly?.time) && cache.data.hourly.time.length > 0 &&
+                    PRESSURE_LEVELS.every(l => Array.isArray(cache.data.hourly[`geopotential_height_${l}`]));
+                return valid ? cache : null;
+            } catch (e) {
+                return null;
             }
+        }
 
-            const direction = {};
-            const speed = {};
-            const temp = {};
+        function saveForecastCache(cache) {
+            try {
+                localStorage.setItem(FORECAST_CACHE_KEY, JSON.stringify(cache));
+            } catch (e) { /* storage unavailable or full */ }
+        }
 
-            TARGET_ALT_FT.forEach(a => {
-                direction[a] = Math.round(interpVar(a, "dir"));
-                speed[a] = Math.round(interpVar(a, "spd"));
-                temp[a] = Math.round(interpVar(a, "tmp"));
-            });
+        function sameLocation(cache, lat, lon) {
+            return Math.abs(cache.lat - lat) < FORECAST_LOCATION_TOLERANCE && Math.abs(cache.lon - lon) < FORECAST_LOCATION_TOLERANCE;
+        }
 
-            return { altFt: TARGET_ALT_FT, direction, speed, temp };
+        function shouldRefetchForecast(lat, lon) {
+            if (!forecastCache || !sameLocation(forecastCache, lat, lon)) return true;
+            if (Date.now() - forecastCache.fetchedAt >= FORECAST_MAX_AGE_MS) return true;
+            // The current hour must be inside the cached range, otherwise the cache has run out (for example after midnight).
+            return forecastCache.data.hourly.time.indexOf(nowKey(forecastCache.data.timezone)) === -1;
+        }
+
+        function buildProfile(data, idx) {
+            const elevationM = Number(data.elevation) || 0;
+            const points = [];
+            for (const level of PRESSURE_LEVELS) {
+                const h = data.hourly;
+                const raw = [h[`geopotential_height_${level}`][idx], h[`wind_direction_${level}`][idx], h[`wind_speed_${level}`][idx], h[`temperature_${level}`][idx]];
+                if (raw.some(v => v === null || v === undefined || !Number.isFinite(Number(v)))) continue; // Number(null) is 0, so skip gaps
+                points.push({ height: metersToFeet(Number(raw[0]) - elevationM), dir: Number(raw[1]), spd: Number(raw[2]), tmp: Number(raw[3]) });
+            }
+            points.sort((a, b) => a.height - b.height);
+            if (points.length < 2) throw new Error('Not enough pressure level data for this hour');
+
+            const interp = (target, key) => {
+                const pair = target <= points[0].height
+                    ? [points[0], points[1]] // extrapolate downward from the first two levels
+                    : points.slice(0, -1).map((p, i) => [p, points[i + 1]]).find(([a, b]) => target >= a.height && target <= b.height);
+                if (!pair) return points[points.length - 1][key]; // above the top level: hold the last value
+                const [a, b] = pair;
+                return key === 'dir' ? lerpDir(a.height, a.dir, b.height, b.dir, target) : lerp(a.height, a[key], b.height, b[key], target);
+            };
+
+            const winds = [];
+            for (let altitude = 0; altitude <= MAX_ALTITUDE_FT; altitude += 1000) {
+                winds.push({
+                    altitude,
+                    direction: Math.round(interp(altitude, 'dir')) % 360,
+                    speed: Math.max(0, Math.round(interp(altitude, 'spd'))),
+                    temp: Math.round(interp(altitude, 'tmp'))
+                });
+            }
+            return winds;
         }
 
         async function loadForecast() {
+            if (isFetching) return;
             isFetching = true;
             updateButtonStates();
 
             try {
+                if (!forecastCache) forecastCache = loadForecastCache();
+                showStatus('Getting conditions…', 'success');
+
                 let usedCache = true;
-                
-                if (!forecastCache) {
-                    forecastCache = loadForecastCache();
-                }
-
-                showStatus("Getting conditions…", "success");
-
-                // 1) Ensure we have a 24 hour forecast cached for this location
-                if (shouldRefetchForecast(currentLat, currentLon, forecastCache)) {
-                    const { data, pressureLevels } = await fetchForecast(currentLat, currentLon);
-                    
-                    forecastCache = {
-                        data,
-                        pressureLevels,
-                        lat: currentLat,
-                        lon: currentLon
-                    };
-                    
-                    saveForecastCache(data, pressureLevels, currentLat, currentLon);
-                    usedCache = false;
-                }
-
-                const { data, pressureLevels } = forecastCache;
-
-                // 2) Pick the selected hour index from the 24-hour forecast (location's timezone)
-                const idx = getSelectedHourIndex(data.hourly.time, data.timezone, currentTime);
-
-                if (idx === -1) {
-                    throw new Error("Current hour not found in forecast data");
-                }
-
-                const forecastTimeStr = data.hourly.time[idx];
-                lastFetchHour = parseInt(forecastTimeStr.slice(11, 13), 10);
-                updateTimeDisplay(forecastTimeStr, data.timezone);
-
-                // 3) Build model levels and interpolated vertical profile for that hour
-                const modelLevels = buildModelLevels(data, pressureLevels, idx);
-                const raw = buildRawMaps(modelLevels);
-                const interp = buildInterpolatedProfile(raw);
-
-                // 4) Populate allWindsData (0–17k ft) from the interpolated profile
-                allWindsData = [];
-                interp.altFt.forEach((alt) => {
-                    if (alt <= 17000) {
-                        allWindsData.push({
-                            altitude: alt,
-                            direction: interp.direction[alt] ?? 0,
-                            speed: interp.speed[alt] ?? 0,
-                            temp: interp.temp[alt] ?? null
-                        });
+                let warning = '';
+                if (shouldRefetchForecast(currentLat, currentLon)) {
+                    try {
+                        const data = await fetchForecast(currentLat, currentLon);
+                        forecastCache = { version: FORECAST_CACHE_VERSION, data, lat: currentLat, lon: currentLon, fetchedAt: Date.now() };
+                        saveForecastCache(forecastCache);
+                        usedCache = false;
+                    } catch (err) {
+                        // Fall back to older data for the same place rather than showing nothing.
+                        if (!forecastCache || !sameLocation(forecastCache, currentLat, currentLon) || selectedIndex(forecastCache.data) === -1) throw err;
+                        warning = ' (update failed)';
                     }
-                });
-                allWindsData.sort((a, b) => a.altitude - b.altitude);
+                }
 
-                lastFetchTime = new Date(forecastCache.fetchedAt || Date.now());
-                lastFetchLocation = { lat: currentLat, lon: currentLon };
+                const { data } = forecastCache;
+                const idx = selectedIndex(data);
+                if (idx === -1) throw new Error('Current hour not found in forecast data');
+                selectedTimeKey = data.hourly.time[idx];
+                if (selectedTimeKey === nowKey(data.timezone)) selectedTimeKey = null; // keep following the current hour
 
-                saveToLocalStorage(allWindsData, currentLat, currentLon, lastFetchHour);
+                updateTimeDisplay(data.hourly.time[idx], data.timezone);
+                allWindsData = buildProfile(data, idx);
 
-                // 5) Update UI
                 updateWindsTable();
                 updateMarkers();
 
-                const fetchTimeStr = lastFetchTime.toLocaleTimeString("en-US", {
-                    hour: "numeric",
-                    minute: "2-digit",
-                    hour12: true
-                });
-                
-                showStatus(
-                    usedCache ? `Cached at ${fetchTimeStr}` : `Fetched at ${fetchTimeStr}`,
-                    "success",
-                    true
-                );
-
+                const when = new Date(forecastCache.fetchedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+                showStatus(`${usedCache ? 'Cached' : 'Fetched'} at ${when}${warning}`, warning ? 'error' : 'success');
             } catch (error) {
                 console.error(error);
-                showStatus("Error: " + error.message, "error", true);
+                showStatus('Error: ' + error.message, 'error');
             } finally {
                 isFetching = false;
                 updateButtonStates();
             }
         }
 
-        function shouldRefetchForecast(lat, lon, cachedForecast = forecastCache) {
-            if (!cachedForecast) return true;
-
-            const latMatch = Math.abs(cachedForecast.lat - lat) < 0.0001;
-            const lonMatch = Math.abs(cachedForecast.lon - lon) < 0.0001;
-            
-            if (!latMatch || !lonMatch) return true;
-            
-            const ageMs = Date.now() - cachedForecast.fetchedAt;
-            const oneHourMs = 60 * 60 * 1000;
-            
-            if (ageMs >= oneHourMs) return true;
-
-            const data = cachedForecast.data;
-            const times = data?.hourly?.time;
-            
-            if (!Array.isArray(times) || times.length === 0) return true;
-
-            const idx = getSelectedHourIndex(times, data.timezone, currentTime);
-
-            return idx === -1;
-        }
-        
-        function getForecastCacheKey() {
-            return "windsAloftForecastCache";
-        }
-
-        function loadForecastCache() {
-            try {
-                const cached = localStorage.getItem(getForecastCacheKey());
-                if (!cached) return null;
-                return JSON.parse(cached);
-            } catch (e) {
-                return null;
+        function updateButtonStates() {
+            const idx = forecastCache ? selectedIndex(forecastCache.data) : -1;
+            const last = forecastCache ? forecastCache.data.hourly.time.length - 1 : -1;
+            document.querySelectorAll('[data-hour]').forEach(btn => {
+                const step = { prev: idx <= 0, next: idx === -1 || idx >= last, now: false }[btn.dataset.hour];
+                btn.disabled = isFetching || step;
+            });
+            for (const id of ['updateLocationBtn', 'getLocationBtn', 'pastePlusCodeBtn']) {
+                document.getElementById(id).disabled = isFetching;
             }
         }
 
-        function saveForecastCache(data, pressureLevels, lat, lon) {
-            try {
-                const cacheData = {
-                    data,
-                    pressureLevels,
-                    lat,
-                    lon,
-                    fetchedAt: Date.now()
-                };
-                localStorage.setItem(getForecastCacheKey(), JSON.stringify(cacheData));
-            } catch (e) {
-                // Silently fail if localStorage unavailable
-            }
-        }
-
+        // ---------- Tables ----------
         function updateWindsTable() {
             const tbody = document.getElementById('windsTable');
-            tbody.innerHTML = '';
+            tbody.textContent = '';
+            const selected = new Set(getMapAltitudes());
 
-            allWindsData.forEach((wind, idx) => {
-                const dir = getCardinalDirection(wind.direction);
+            allWindsData.forEach(wind => {
                 const row = document.createElement('tr');
-                const alt = wind.altitude === 0 ? 'Surface' : Math.round(wind.altitude);
-                row.innerHTML = `
-                    <td>${alt}</td>
-                    <td>${Math.round(wind.direction)}° ${getArrowGraphic(wind.direction)} ${dir.name}</td>
-                    <td>${Math.round(wind.speed)}</td>
-                    <td>${wind.temp !== null ? Math.round(wind.temp) : '--'}</td>
-                `;
+                const cell = () => row.appendChild(document.createElement('td'));
+
+                const check = document.createElement('input');
+                check.type = 'checkbox';
+                check.checked = selected.has(wind.altitude);
+                check.title = 'Show on map table';
+                check.addEventListener('change', () => setMapAltitude(wind.altitude, check.checked));
+                cell().append(check);
+
+                cell().textContent = wind.altitude === 0 ? 'Surface' : wind.altitude;
+                const dir = cell();
+                dir.append(`${Math.round(wind.direction)}° `, createDirection(wind.direction));
+                cell().textContent = Math.round(wind.speed);
+                cell().textContent = wind.temp !== null ? Math.round(wind.temp) : '--';
                 tbody.appendChild(row);
             });
 
-            // Update map wind table
             updateMapWindsTable();
         }
 
-        function getArrowGraphic(angle) {
-            angle = (parseInt(angle, 10) + 180) % 360;
-            return `<span style="display:inline-block; transform:rotate(${angle}deg); margin:0 4px; line-height:1; vertical-align:middle;">↑</span>`;
-        }
-
         function updateMapWindsTable() {
-            const surfaceTable = document.querySelector('#surfaceToFourK tbody');
-            const upperTable = document.querySelector('#fiveKToSeventeenK tbody');
-            
-            surfaceTable.innerHTML = '';
-            upperTable.innerHTML = '';
-
-            // Surface to 4K
-            allWindsData.forEach((wind) => {
-                if (wind.altitude <= 4000) {
-                    const row = document.createElement('tr');
-                    const alt = wind.altitude === 0 ? 'SFC' : (Math.round(wind.altitude / 1000) + ' K');
-                    const dir = Math.round(wind.direction);
-                    const spd = Math.round(wind.speed);
-                    row.innerHTML = `
-                        <td>${alt}</td>
-                        <td>${dir}° @ ${spd} kts</td>
-                    `;
-                    surfaceTable.appendChild(row);
-                }
-            });
-
-            // 5K to 17K - specific altitudes only
-            const targetAltitudes = [5000, 7000, 9000, 11000, 13000];
-            targetAltitudes.forEach((targetAlt) => {
-                const wind = allWindsData.find(w => Math.abs(w.altitude - targetAlt) < 500);
-                if (wind) {
-                    const row = document.createElement('tr');
-                    const alt = (Math.round(wind.altitude / 1000) + ' K');
-                    const dir = Math.round(wind.direction);
-                    const spd = Math.round(wind.speed);
-                    row.innerHTML = `
-                        <td>${alt}</td>
-                        <td>${dir}° @ ${spd} kts</td>
-                    `;
-                    upperTable.appendChild(row);
-                }
-            });
+            renderMapWindsTable();
         }
 
-        function formatAltitudeLabel(altitude) {
-            if (altitude === 'Surface') return 'S';
-            const alt = Math.round(altitude);
-            if (alt >= 1000) {
-                return (alt / 1000).toFixed(0) + 'K';
-            }
-            return alt.toString();
-        }
+        // The map table lists the checked altitudes. It spreads them over as many columns as fit the map.
+        function renderMapWindsTable() {
+            const host = document.getElementById('mapWindsColumns');
+            host.textContent = '';
+            const selected = new Set(getMapAltitudes());
+            const rows = allWindsData.filter(w => selected.has(w.altitude));
 
-        function updateMarkers() {
-            Object.values(markers).forEach(layer => {
-                if (layer instanceof L.LayerGroup) {
-                    map.removeLayer(layer);
-                }
-            });
-            markers = {};
-
-            const uppersVisible = document.getElementById('uppersToggle').checked;
-            const canopyVisible = document.getElementById('canopyToggle').checked;
-            
-            function getZoomScaledDistance(baseDistance) {
-                const zoom = map.getZoom();
-                const scale = Math.pow(2, defaultZoom - zoom);
-                const scaledDistance = baseDistance * scale;
-                return Math.max(Math.min(baseDistance, scaledDistance), baseDistance / 3);
+            if (!rows.length) {
+                host.append(span('map-winds-empty', allWindsData.length ? 'Check altitudes in the winds table to show them here' : 'Loading winds…'));
+                return;
             }
 
-            function getAltitudeRing(altitude) {
-                const step = Math.max(1, Math.round(altitude / 1000));
-                const minStep = 1;
-                const maxStep = 17;
+            const mapEl = document.getElementById('map');
+            const columnWidth = 150;
+            const gap = 24;
+            const maxColumns = Math.max(1, Math.floor((mapEl.clientWidth - 32 - 24 + gap) / (columnWidth + gap)));
+            const maxRows = Math.max(3, Math.floor((mapEl.clientHeight - 32 - 24 - 50) / 25));
+            let columns = Math.ceil(rows.length / 6);
+            while (columns < maxColumns && Math.ceil(rows.length / columns) > maxRows) columns++;
+            columns = Math.min(columns, maxColumns);
+            const perColumn = Math.ceil(rows.length / columns);
 
-                if (altitude <= 4000) {
-                    // Looser scaling for 1–4K: stretch this band closer to the outer part of the range
-                    const canopyMinStep = 1;
-                    const canopyMaxStep = 4;
-                    const canopyNormalized = (step - canopyMinStep) / (canopyMaxStep - canopyMinStep);
-                    return 0.3 + canopyNormalized * 0.7; // 0.3–1.0 for 0–4K
-                } else {
-                    // Original scaling for >4K preserved
-                    const normalized = (step - minStep) / (maxStep - minStep);
-                    return 0.2 + normalized * 0.8;
-                }
-            }
-
-            if (uppersVisible) {
-                const uppersGroup = L.layerGroup();
-                const upperAltitudes = allWindsData
-                    .filter(w => w.altitude < 14000 && w.altitude >= 7000)
-                    .map(w => w.altitude)
-                    .sort((a, b) => a - b);
-                const altitudesOnMap = upperAltitudes.filter((alt, idx) => idx % 2 === 0);
-                
-                allWindsData.forEach((wind) => {
-                    if (wind.altitude > 4000 && altitudesOnMap.includes(wind.altitude)) {
-                        const ringOffset = 0.025;
-                        const ringScale = getAltitudeRing(wind.altitude) + ringOffset; 
-                        const baseDistance = getZoomScaledDistance(2800);
-                        const distance = baseDistance * ringScale;
-                        const windDir = wind.direction;
-                        const position = getOffsetPosition(currentLat, currentLon, windDir, distance);
-                        const arrowDir = (windDir + 180) % 360;
-                        const marker = createWindArrow(
-                            position.lat, 
-                            position.lon, 
-                            arrowDir, 
-                            wind.speed, 
-                            '#a78bfa', 
-                            Math.round(wind.altitude), 
-                            wind.speed
-                        );
-                        uppersGroup.addLayer(marker);
-                    }
+            requestAnimationFrame(fitMapTable);
+            for (let c = 0; c < columns; c++) {
+                const chunk = rows.slice(c * perColumn, (c + 1) * perColumn);
+                if (!chunk.length) break;
+                const column = document.createElement('div');
+                column.className = 'map-winds-column';
+                const table = document.createElement('table');
+                const tbody = document.createElement('tbody');
+                chunk.forEach(wind => {
+                    const tr = document.createElement('tr');
+                    tr.append(
+                        Object.assign(document.createElement('td'), { textContent: wind.altitude === 0 ? 'SFC' : `${wind.altitude / 1000} K` }),
+                        Object.assign(document.createElement('td'), { textContent: `${Math.round(wind.direction)}° @ ${Math.round(wind.speed)} kts` })
+                    );
+                    tbody.append(tr);
                 });
-                uppersGroup.addTo(map);
-                markers.uppers = uppersGroup;
-            }
-
-            if (canopyVisible) {
-                const canopyGroup = L.layerGroup();
-                allWindsData.forEach((wind) => {
-                    if (wind.altitude > 0 && wind.altitude <= 4000) {
-                        const ringScale = getAltitudeRing(wind.altitude);
-                        const baseDistance = getZoomScaledDistance(1200);
-                        const distance = baseDistance * ringScale;
-                        const windDir = wind.direction;
-                        const position = getOffsetPosition(currentLat, currentLon, windDir, distance);
-                        const arrowDir = (windDir + 180) % 360;
-                        const marker = createWindArrow(
-                            position.lat, 
-                            position.lon, 
-                            arrowDir, 
-                            wind.speed, 
-                            '#f97316', 
-                            Math.round(wind.altitude), 
-                            wind.speed
-                        );
-                        canopyGroup.addLayer(marker);
-                    }
-                });
-                canopyGroup.addTo(map);
-                markers.canopy = canopyGroup;
-            }
-
-            const surfaceGroup = L.layerGroup();
-            const surfaceWind = allWindsData[0];
-            if (surfaceWind) {
-                const windDir = surfaceWind.direction;
-                const position = getOffsetPosition(currentLat, currentLon, windDir, 0);
-                //const arrowDir = (windDir + 180) % 360;
-                const marker = createWindArrow(position.lat, position.lon, windDir, surfaceWind.speed, '#ef4444', 'Surface', surfaceWind.speed);
-                surfaceGroup.addLayer(marker);
-            }
-            surfaceGroup.addTo(map);
-            markers.surface = surfaceGroup;
-        }
-
-        function getOffsetPosition(lat, lon, bearing, distanceMeters) {
-            const R = 6371000;
-            const lat1 = (lat * Math.PI) / 180;
-            const lon1 = (lon * Math.PI) / 180;
-            const bearingRad = (bearing * Math.PI) / 180;
-
-            const lat2 = Math.asin(
-                Math.sin(lat1) * Math.cos(distanceMeters / R) +
-                Math.cos(lat1) * Math.sin(distanceMeters / R) * Math.cos(bearingRad)
-            );
-
-            const lon2 =
-                lon1 +
-                Math.atan2(
-                    Math.sin(bearingRad) * Math.sin(distanceMeters / R) * Math.cos(lat1),
-                    Math.cos(distanceMeters / R) - Math.sin(lat1) * Math.sin(lat2)
-                );
-
-            return {
-                lat: (lat2 * 180) / Math.PI,
-                lon: (lon2 * 180) / Math.PI
-            };
-        }
-
-        function createWindArrow(lat, lon, direction, speed, color, label, speedValue) {
-            const arrowSize = 22;//40;
-            const canvas = document.createElement('canvas');
-            canvas.width = arrowSize * 2.5;
-            canvas.height = arrowSize * 3.2;
-
-            const ctx = canvas.getContext('2d');
-            ctx.save();
-            ctx.translate(canvas.width / 2, canvas.height / 2 - 10);
-
-            ctx.rotate((direction * Math.PI) / 180);
-
-            ctx.fillStyle = color;
-            ctx.beginPath();
-            ctx.moveTo(0, -arrowSize);
-                                  //0.3
-            ctx.lineTo(-arrowSize * 0.5, arrowSize * 0.5);
-            ctx.lineTo(0, arrowSize * 0.3);
-                                 //0.3
-            ctx.lineTo(arrowSize * 0.5, arrowSize * 0.5);
-            ctx.closePath();
-            ctx.fill();
-
-            ctx.strokeStyle = 'rgba(0,0,0,0.3)';
-            ctx.lineWidth = 1;
-            ctx.stroke();
-
-            ctx.rotate(-(direction * Math.PI) / 180);
-
-            ctx.fillStyle = '#ffffff';
-            ctx.strokeStyle = '#000000';
-            ctx.lineWidth = 2;
-            ctx.font = 'bold 10px Arial';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            
-            const altLabel = formatAltitudeLabel(label);
-            ctx.strokeText(altLabel, 0, 0);
-            ctx.fillText(altLabel, 0, 0);
-            ctx.restore();
-
-            if (document.getElementById('speedLabelToggle')?.checked) {
-                ctx.save();
-                ctx.translate(canvas.width / 2, canvas.height / 2 + arrowSize * 0.4);  // arrow 
-                ctx.font = 'bold 9px Arial';
-                ctx.strokeText(Math.round(speed) + ' kts', 0, 0/*arrowSize + 6*/);
-                ctx.fillStyle = '#ffffff';
-                ctx.fillText(Math.round(speed) + ' kts', 0, 0/*arrowSize + 6*/);
-                ctx.restore();
-            }
-
-            const icon = L.icon({
-                iconUrl: canvas.toDataURL(),
-                iconSize: [canvas.width, canvas.height],
-                iconAnchor: [canvas.width / 2, canvas.height / 2],
-                popupAnchor: [0, -arrowSize]
-            });
-
-            const oppositeDir = (direction + 180) % 360;
-            const originDir = getCardinalDirection(oppositeDir);
-            return L.marker([lat, lon], { icon, alt: label, interactive: false }).bindTooltip(
-                `<strong>${Math.round(oppositeDir)}° (${originDir.name}) @ ${Math.round(speed)} kt</strong>`
-            );
-        }
-        
-        function getLayerSettingsKey() {
-            return 'windsAloftLayerSettings';
-        }
-
-        function loadLayerSettings() {
-            try {
-                const raw = localStorage.getItem(getLayerSettingsKey());
-                if (!raw) return null;
-                return JSON.parse(raw);
-            } catch (e) {
-                return null;
-                }
-        }
-
-        function saveLayerSettings() {
-            try {
-                const settings = {
-                    uppers: document.getElementById('uppersToggle').checked,
-                    canopy: document.getElementById('canopyToggle').checked,
-                    compass: document.getElementById('compassToggle').checked,
-                    mapTable: document.getElementById('mapTableToggle').checked,
-                    speedLabel: document.getElementById('speedLabelToggle').checked,
-                    
-                };
-                localStorage.setItem(getLayerSettingsKey(), JSON.stringify(settings));
-            } catch (e) {
-                // Silently fail if localStorage unavailable
+                table.append(tbody);
+                column.append(table);
+                host.append(column);
             }
         }
 
-        function applyLayerSettings() {
-            const settings = loadLayerSettings();
-            if (!settings) return;
-
-            if (typeof settings.uppers === 'boolean') {
-                document.getElementById('uppersToggle').checked = settings.uppers;
-            }
-
-            if (typeof settings.canopy === 'boolean') {
-                document.getElementById('canopyToggle').checked = settings.canopy;
-            }
-
-            if (typeof settings.compass === 'boolean') {
-                document.getElementById('compassToggle').checked = settings.compass;
-            }
-            
-            if (typeof settings.mapTable === 'boolean') {
-                document.getElementById('mapTableToggle').checked = settings.mapTable;
-            }
-            
-            if (typeof settings.speedLabel === 'boolean') {
-                document.getElementById('speedLabelToggle').checked = settings.speedLabel;
-            }
+        // Scales the whole table, hour buttons included, so it fits the map with no cut-off.
+        function fitMapTable() {
+            const table = document.getElementById('mapWindsTable');
+            const mapEl = document.getElementById('map');
+            table.style.transform = 'none';
+            const w = table.offsetWidth, h = table.offsetHeight;
+            if (!w || !h) return;
+            const scale = Math.min(1, (mapEl.clientWidth - 16) / w, (mapEl.clientHeight * 0.5) / h);
+            table.style.transform = `scale(${scale})`;
         }
-        
+
+        // ---------- Controls ----------
         async function plusCodeToLatLon(input) {
             const parts = input.trim().split(/\s+/);
             const code = parts[0].toUpperCase();
-            const locality = parts.slice(1).join(" ");
-
+            const locality = parts.slice(1).join(' ');
             let fullCode = code;
 
             if (OpenLocationCode.isShort(code)) {
-            
-                if (!locality) {
-                    showStatus('Short Plus Code needs city/state.', 'error');
-                    return null;
-                }
-
-                const res = await fetch(
-                    `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(locality)}`
-                );
+                if (!locality) throw new Error('Short Plus Code needs city/state.');
+                const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(locality)}`);
                 const data = await res.json();
-                if (!data.length) {
-                    showStatus('Could not find city/state.', 'error');
-                    return null;
-                }
-
-                fullCode = OpenLocationCode.recoverNearest(
-                    code,
-                    parseFloat(data[0].lat),
-                    parseFloat(data[0].lon)
-                );
+                if (!data.length) throw new Error('Could not find city/state.');
+                fullCode = OpenLocationCode.recoverNearest(code, parseFloat(data[0].lat), parseFloat(data[0].lon));
             }
-
+            if (!OpenLocationCode.isFull(fullCode)) throw new Error('Not a valid Plus Code.');
             const area = OpenLocationCode.decode(fullCode);
-
-            return {
-                lat: area.latitudeCenter,
-                lon: area.longitudeCenter
-            };
+            return { lat: area.latitudeCenter, lon: area.longitudeCenter };
         }
 
-        window.addEventListener('load', initMap);
+        function bindControls() {
+            const toggleBtn = document.getElementById('toggleBtn');
+            const sidebar = document.getElementById('sidebar');
+            toggleBtn.addEventListener('click', () => {
+                const hidden = sidebar.style.display === 'none';
+                sidebar.style.display = hidden ? 'block' : 'none';
+                toggleBtn.textContent = hidden ? '‹' : '›';
+                map.resize();
+            });
+
+            document.querySelectorAll('[data-hour]').forEach(btn => btn.addEventListener('click', () => {
+                const action = btn.dataset.hour;
+                if (action === 'now') {
+                    if (isFetching) return;
+                    selectedTimeKey = null;
+                    loadForecast();
+                } else {
+                    stepHour(action === 'next' ? 1 : -1);
+                }
+            }));
+
+            document.getElementById('updateLocationBtn').addEventListener('click', () => {
+                if (isFetching) return;
+                const [lat, lon] = (document.getElementById('coordInput').value.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+                if (lat === undefined || lon === undefined || isNaN(lat) || isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+                    showStatus('Invalid coordinates', 'error');
+                    return;
+                }
+                moveTo(lat, lon, true);
+            });
+
+            document.getElementById('getLocationBtn').addEventListener('click', () => {
+                if (!navigator.geolocation || isFetching) return;
+                navigator.geolocation.getCurrentPosition(
+                    pos => moveTo(pos.coords.latitude, pos.coords.longitude, true),
+                    () => showStatus('Unable to get current location', 'error')
+                );
+            });
+
+            document.getElementById('pastePlusCodeBtn').addEventListener('click', async () => {
+                try {
+                    const { lat, lon } = await plusCodeToLatLon(await navigator.clipboard.readText());
+                    document.getElementById('coordInput').value = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+                    showStatus('Loaded plus code', 'success');
+                    document.getElementById('updateLocationBtn').click();
+                } catch (err) {
+                    showStatus(err.message, 'error');
+                }
+            });
+
+            for (const id of ['uppersToggle', 'canopyToggle', 'speedLabelToggle']) {
+                document.getElementById(id).addEventListener('change', () => { saveSettings(); updateMarkers(); });
+            }
+            document.getElementById('compassToggle').addEventListener('change', () => { saveSettings(); drawCompass(); });
+            document.getElementById('mapTableToggle').addEventListener('change', () => { saveSettings(); applyMapTableVisibility(); });
+            applyMapTableVisibility();
+            if (window.matchMedia('(max-width: 700px)').matches) {
+                sidebar.style.display = 'none';
+                toggleBtn.textContent = '›';
+            }
+
+            document.querySelectorAll('input[name="baseLayer"]').forEach(input => input.addEventListener('change', () => {
+                settings.baseLayer = input.value;
+                try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* storage unavailable */ }
+                if (mapReady) setBaseLayer(input.value);
+            }));
+
+            document.querySelectorAll('input[name="orientation"]').forEach(input => input.addEventListener('change', () => {
+                setOrientation(input.value, true);
+            }));
+        }
+
+        function applyMapTableVisibility() {
+            document.getElementById('mapWindsTable').style.display = document.getElementById('mapTableToggle').checked ? 'block' : 'none';
+            fitMapTable();
+        }
+
+        try { localStorage.removeItem('windsAloftCache'); } catch (e) { /* unused key from an older version */ }
+        initMap();
     </script>
 </body>
 </html>
