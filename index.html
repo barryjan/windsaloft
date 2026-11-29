@@ -4,6 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Skydiving Winds Aloft</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#0f172a">
+    <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Winds Aloft">
     <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.20.0/dist/maplibre-gl.css">
     <style>
         * {
@@ -456,22 +463,7 @@
             z-index: 5;
         }
 
-        .maplibregl-ctrl-top-left { margin-top: 58px; }
-
-        .orient-ctrl {
-            width: 48px;
-            height: 48px;
-            border-radius: 50% !important;
-            border: 2px solid #fff;
-            background: rgba(15, 23, 42, 0.75) !important;
-            box-shadow: none !important;
-            overflow: hidden;
-            box-sizing: border-box;
-        }
-        .orient-ctrl button { width: 100% !important; height: 100% !important; display: flex; align-items: center; justify-content: center; background: transparent !important; }
-        .orient-ctrl svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2; stroke-linejoin: round; }
-        .orient-ctrl.dynamic { background: #0369a1 !important; }
-        .orient-ctrl.dynamic svg { fill: #fff; stroke: #fff; }
+        .compass-dial.dynamic { background: #0369a1; }
 
         .compass-dial:hover { background: rgba(15, 23, 42, 0.9); }
 
@@ -505,7 +497,7 @@
     <div class="container">
         <div class="map-wrap">
             <div id="map"></div>
-            <button class="compass-dial" id="compassDial" title="Reset to north up" aria-label="Reset to north up">
+            <button class="compass-dial" id="compassDial" title="Orientation: Static (tap for Dynamic)" aria-label="Toggle static or dynamic orientation">
                 <svg viewBox="0 0 48 48" id="compassDialSvg">
                     <path d="M24 6 L29 24 H19 Z" fill="#ef4444"/>
                     <path d="M24 42 L19 24 H29 Z" fill="#e2e8f0"/>
@@ -606,7 +598,7 @@
                 <div class="location-info" style="display: flex; justify-content: space-between;">
                     <span>Base diameter</span><span id="windDiameterValue">1.0 nm</span>
                 </div>
-                <input type="range" id="windDiameter" min="0.5" max="3" step="0.1" value="1" style="width: 100%;">
+                <input type="range" id="windDiameter" min="0.5" max="1.5" step="0.1" value="1" style="width: 100%;">
             </div>
 
             <div class="layers-section">
@@ -686,7 +678,6 @@
         const WIND_INNER = 60;        // radius of the first ring, px
         const DEFAULT_WIND_DIAMETER_NM = 1; // base diameter of the outermost ring
         const WIND_BOX = { width: 48, height: 52 };
-        const WIND_FULL_SIZE_ZOOM = 15;
 
         const COMPASS_RADIUS = 900;   // meters
         const DEFAULT_ZOOM = 15;      // MapLibre zoom, one level below the old Leaflet zoom of 14
@@ -903,13 +894,10 @@
                 zoom: DEFAULT_ZOOM,
                 maxZoom: MAX_ZOOM,
                 attributionControl: { compact: true },
-                dragRotate: false,
+                dragRotate: true,
                 pitchWithRotate: false
             });
-            map.addControl(new OrientationControl(), 'top-left');
-            map.touchZoomRotate.disableRotation();
             map.touchPitch.disable();
-            map.keyboard.disableRotation();
 
             map.on('load', () => {
                 for (const [id, url, attribution] of BASE_SOURCES) {
@@ -928,7 +916,7 @@
 
             map.on('zoom', () => { if (mapReady) { layoutWinds(); } });
             map.on('zoomend', () => { if (mapReady) drawCompass(); });
-            document.getElementById('compassDial').addEventListener('click', () => setOrientation('static'));
+            document.getElementById('compassDial').addEventListener('click', () => setOrientation(orient.mode === 'dynamic' ? 'static' : 'dynamic', true));
             map.on('rotate', () => { if (mapReady) layoutWinds(); });
             map.on('resize', () => { if (mapReady) { applyPadding(); layoutWinds(); drawCompass(); } renderMapWindsTable(); });
 
@@ -963,7 +951,7 @@
 
         function windDiameterNm() {
             const value = Number(settings.windDiameter);
-            return value >= 0.5 && value <= 3 ? value : DEFAULT_WIND_DIAMETER_NM;
+            return value >= 0.5 && value <= 1.5 ? value : DEFAULT_WIND_DIAMETER_NM;
         }
 
         function applyWindsTableHidden() {
@@ -1036,7 +1024,7 @@
 
         // Arrow on the ring showing where the device is facing, from the orientation sensor.
         function updateHeadingArrow() {
-            if (!mapReady || !compassVisible() || orient.heading === null || compassRadiusM === null) {
+            if (!mapReady || !compassVisible() || orient.mode !== 'dynamic' || orient.heading === null || compassRadiusM === null) {
                 if (headingMarker) headingMarker.remove();
                 headingMarker = null;
                 return;
@@ -1102,14 +1090,11 @@
             layoutWinds();
         }
 
-        // Rings grow outward from the surface arrow, tied to the map scale. Arrows keep full size from
-        // WIND_FULL_SIZE_ZOOM upward and shrink below it. Arrows are pushed outward wherever two would overlap.
+        // The ring of arrows is tied to the map scale and the base diameter; arrow size is set from the ring size.
         function layoutWinds() {
             if (!mapReady || !windMarkers.length) return;
-            const zoom = map.getZoom();
             const mapBearing = map.getBearing();
             const outer = windDiameterNm() * 1852 / 2 / metersPerPixel();
-            const maxScale = Math.min(1, Math.pow(2, zoom - WIND_FULL_SIZE_ZOOM));
             const rings = windMarkers.filter(m => m.ring);
             const hasSurface = windMarkers.some(m => !m.ring);
 
@@ -1133,8 +1118,8 @@
                 return { offsets, overlap };
             };
 
-            // Arrow size follows the base diameter: full size at about 2.5 nm and larger, never below 55%.
-            const scale = maxScale * Math.min(1, Math.max(0.55, outer / (maxScale * 170)));
+            // Arrow size follows the base diameter on screen: full size once the ring radius is 150 px or more, never below 70%, at any zoom.
+            const scale = Math.min(1, Math.max(0.7, outer / 150));
             const layout = place(scale);
 
             windMarkers.forEach(m => {
@@ -1146,25 +1131,6 @@
         }
 
         // ---------- Orientation (static / compass) ----------
-        // MapLibre control (IControl) with a navigation arrow icon; filled blue when Dynamic is on.
-        class OrientationControl {
-            onAdd() {
-                const container = document.createElement('div');
-                container.id = 'orientCtrl';
-                container.className = 'maplibregl-ctrl maplibregl-ctrl-group orient-ctrl';
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.title = 'Map orientation: Static';
-                button.setAttribute('aria-label', 'Map orientation');
-                button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L4.5 20.3 12 16.5l7.5 3.8z"/></svg>';
-                button.addEventListener('click', () => setOrientation(orient.mode === 'dynamic' ? 'static' : 'dynamic', true));
-                container.appendChild(button);
-                this.container = container;
-                return container;
-            }
-            onRemove() { this.container.remove(); }
-        }
-
         const orient = { noSensor: false, mode: 'static', heading: null, last: null, listening: false, frame: 0, watchdog: 0 };
 
         function screenAngle() {
@@ -1207,9 +1173,9 @@
             updateHeadingArrow();
         }
 
-        // The sensor runs while the Compass layer is on or the map is in Dynamic mode.
+        // The sensor only runs while the map is in Dynamic mode.
         async function syncSensor() {
-            if (orient.mode === 'dynamic' || compassVisible()) {
+            if (orient.mode === 'dynamic') {
                 if (orient.listening || orient.noSensor) return;
                 try {
                     await startCompass();
@@ -1242,6 +1208,13 @@
             }, 3000);
         }
 
+        // Manual rotation (drag with right mouse button, two-finger twist, keyboard) is only allowed in Static.
+        function setRotationEnabled(enabled) {
+            if (!map) return;
+            if (enabled) { map.dragRotate.enable(); map.touchZoomRotate.enableRotation(); map.keyboard.enableRotation(); }
+            else { map.dragRotate.disable(); map.touchZoomRotate.disableRotation(); map.keyboard.disableRotation(); }
+        }
+
         async function setOrientation(mode, interactive = false) {
             if (mode === 'dynamic') {
                 try {
@@ -1261,11 +1234,12 @@
             }
             document.querySelector(`input[name="orientation"][value="${orient.mode}"]`).checked = true;
             settings.orientation = orient.mode;
-            const orientCtrl = document.getElementById('orientCtrl');
-            if (orientCtrl) {
-                orientCtrl.classList.toggle('dynamic', orient.mode === 'dynamic');
-                orientCtrl.querySelector('button').title = `Map orientation: ${orient.mode === 'dynamic' ? 'Dynamic' : 'Static'}`;
-            }
+            const dial = document.getElementById('compassDial');
+            const dynamic = orient.mode === 'dynamic';
+            dial.classList.toggle('dynamic', dynamic);
+            dial.title = dynamic ? 'Orientation: Dynamic (tap for Static)' : 'Orientation: Static (tap for Dynamic)';
+            setRotationEnabled(!dynamic);
+            updateHeadingArrow();
             try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* storage unavailable */ }
         }
 
@@ -1274,7 +1248,7 @@
             if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
                 document.querySelector('input[name="orientation"][value="static"]').checked = true;
                 if (settings.orientation === 'dynamic' || compassVisible()) {
-                    showStatus('Tap Dynamic or toggle Compass to turn on the heading sensor.', 'success', 'orientationStatus');
+                    showStatus('Tap Dynamic or the compass dial to turn on the heading sensor.', 'success', 'orientationStatus');
                 }
                 return;
             }
