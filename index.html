@@ -456,6 +456,23 @@
             z-index: 5;
         }
 
+        .maplibregl-ctrl-top-left { margin-top: 58px; }
+
+        .orient-ctrl {
+            width: 48px;
+            height: 48px;
+            border-radius: 50% !important;
+            border: 2px solid #fff;
+            background: rgba(15, 23, 42, 0.75) !important;
+            box-shadow: none !important;
+            overflow: hidden;
+            box-sizing: border-box;
+        }
+        .orient-ctrl button { width: 100% !important; height: 100% !important; display: flex; align-items: center; justify-content: center; background: transparent !important; }
+        .orient-ctrl svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2; stroke-linejoin: round; }
+        .orient-ctrl.dynamic { background: #0369a1 !important; }
+        .orient-ctrl.dynamic svg { fill: #fff; stroke: #fff; }
+
         .compass-dial:hover { background: rgba(15, 23, 42, 0.9); }
 
         .compass-dial svg {
@@ -668,11 +685,11 @@
         const ARROW_PATH = 'M12 2l9 19-9-5-9 5z';
         const WIND_INNER = 60;        // radius of the first ring, px
         const DEFAULT_WIND_DIAMETER_NM = 1; // base diameter of the outermost ring
-        const WIND_BOX = { width: 56, height: 56 };
-        const WIND_FULL_SIZE_ZOOM = 12;
+        const WIND_BOX = { width: 48, height: 52 };
+        const WIND_FULL_SIZE_ZOOM = 15;
 
         const COMPASS_RADIUS = 900;   // meters
-        const DEFAULT_ZOOM = 13;      // MapLibre zoom, one level below the old Leaflet zoom of 14
+        const DEFAULT_ZOOM = 15;      // MapLibre zoom, one level below the old Leaflet zoom of 14
         const MAX_ZOOM = 15;
         const TABLE_PAD = 216;        // px of bottom padding so the location sits above the map table
 
@@ -889,6 +906,7 @@
                 dragRotate: false,
                 pitchWithRotate: false
             });
+            map.addControl(new OrientationControl(), 'top-left');
             map.touchZoomRotate.disableRotation();
             map.touchPitch.disable();
             map.keyboard.disableRotation();
@@ -1091,32 +1109,62 @@
             const zoom = map.getZoom();
             const mapBearing = map.getBearing();
             const outer = windDiameterNm() * 1852 / 2 / metersPerPixel();
-            const scale = Math.min(1, Math.pow(2, zoom - WIND_FULL_SIZE_ZOOM));
-            const inner = WIND_INNER * scale;
-            const width = WIND_BOX.width * scale;
-            const height = WIND_BOX.height * scale;
+            const maxScale = Math.min(1, Math.pow(2, zoom - WIND_FULL_SIZE_ZOOM));
+            const rings = windMarkers.filter(m => m.ring);
+            const hasSurface = windMarkers.some(m => !m.ring);
+
+            // The outermost arrow always sits on the base diameter and the others are spaced evenly inside it,
+            // so the whole ring grows and shrinks with the slider. Arrows shrink (down to 40%) to avoid overlap.
+            const place = scale => {
+                const width = WIND_BOX.width * scale;
+                const height = WIND_BOX.height * scale;
+                const inner = outer * 0.4;
+                const placed = hasSurface ? [[0, 0]] : [];
+                const offsets = [];
+                let overlap = false;
+                rings.forEach((m, i) => {
+                    const direction = (m.bearing - mapBearing) * Math.PI / 180;
+                    const radius = inner + (outer - inner) * i / Math.max(rings.length - 1, 1);
+                    const p = [Math.sin(direction) * radius, -Math.cos(direction) * radius];
+                    if (placed.some(([x, y]) => Math.abs(p[0] - x) < width && Math.abs(p[1] - y) < height)) overlap = true;
+                    placed.push(p);
+                    offsets.push(p);
+                });
+                return { offsets, overlap };
+            };
+
+            // Arrow size follows the base diameter: full size at about 2.5 nm and larger, never below 55%.
+            const scale = maxScale * Math.min(1, Math.max(0.55, outer / (maxScale * 170)));
+            const layout = place(scale);
 
             windMarkers.forEach(m => {
                 m.body.style.transform = `scale(${scale})`;
                 m.svg.style.transform = `rotate(${m.rotation - mapBearing}deg)`;
             });
             document.getElementById('compassDialSvg').style.transform = `rotate(${-mapBearing}deg)`;
-
-            const rings = windMarkers.filter(m => m.ring);
-            const placed = windMarkers.some(m => !m.ring) ? [[0, 0]] : [];
-            let previous = 0;
-            rings.forEach((m, i) => {
-                const direction = (m.bearing - mapBearing) * Math.PI / 180;
-                let radius = Math.max(inner + Math.max(0, outer - inner) * i / Math.max(rings.length - 1, 1), previous);
-                const at = r => [Math.sin(direction) * r, -Math.cos(direction) * r];
-                while (placed.some(([x, y]) => Math.abs(at(radius)[0] - x) < width && Math.abs(at(radius)[1] - y) < height)) radius += 4;
-                previous = radius;
-                placed.push(at(radius));
-                m.marker.setOffset(at(radius));
-            });
+            rings.forEach((m, i) => m.marker.setOffset(layout.offsets[i]));
         }
 
         // ---------- Orientation (static / compass) ----------
+        // MapLibre control (IControl) with a navigation arrow icon; filled blue when Dynamic is on.
+        class OrientationControl {
+            onAdd() {
+                const container = document.createElement('div');
+                container.id = 'orientCtrl';
+                container.className = 'maplibregl-ctrl maplibregl-ctrl-group orient-ctrl';
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.title = 'Map orientation: Static';
+                button.setAttribute('aria-label', 'Map orientation');
+                button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L4.5 20.3 12 16.5l7.5 3.8z"/></svg>';
+                button.addEventListener('click', () => setOrientation(orient.mode === 'dynamic' ? 'static' : 'dynamic', true));
+                container.appendChild(button);
+                this.container = container;
+                return container;
+            }
+            onRemove() { this.container.remove(); }
+        }
+
         const orient = { noSensor: false, mode: 'static', heading: null, last: null, listening: false, frame: 0, watchdog: 0 };
 
         function screenAngle() {
@@ -1213,6 +1261,11 @@
             }
             document.querySelector(`input[name="orientation"][value="${orient.mode}"]`).checked = true;
             settings.orientation = orient.mode;
+            const orientCtrl = document.getElementById('orientCtrl');
+            if (orientCtrl) {
+                orientCtrl.classList.toggle('dynamic', orient.mode === 'dynamic');
+                orientCtrl.querySelector('button').title = `Map orientation: ${orient.mode === 'dynamic' ? 'Dynamic' : 'Static'}`;
+            }
             try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* storage unavailable */ }
         }
 
