@@ -535,9 +535,9 @@
         .home-btn:hover { background: rgba(15, 23, 42, 0.9); }
         .home-btn svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-        .compass-dial.dynamic { background: #0369a1; }
-
         .compass-dial:hover { background: rgba(15, 23, 42, 0.9); }
+        .compass-dial.dynamic,
+        .compass-dial.dynamic:hover { background: #0369a1; }
 
         .compass-dial svg {
             width: 100%;
@@ -573,7 +573,6 @@
                 <svg viewBox="0 0 48 48" id="compassDialSvg">
                     <path d="M24 6 L29 24 H19 Z" fill="#ef4444"/>
                     <path d="M24 42 L19 24 H29 Z" fill="#e2e8f0"/>
-                    <text x="24" y="15" font-size="8" font-weight="700" fill="#fff" text-anchor="middle" transform="translate(0 0)">N</text>
                 </svg>
             </button>
             <button class="home-btn" id="homeBtn" title="Center on location" aria-label="Center on location">
