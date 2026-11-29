@@ -1196,14 +1196,14 @@
             const add = (color, altitude, flip, ring) => {
                 const wind = byAltitude.get(altitude);
                 if (!wind) return;
-                // The wind direction is where it comes from. The surface arrow points that way as is; the others are flipped to point where the wind blows.
+                // The wind direction is where it comes from, so every arrow, the surface one included, is flipped to point where the wind blows.
                 const rotation = flip ? bearing(wind.direction + 180) : bearing(wind.direction);
                 const { element, body, svg } = windElement(color, altitude, wind, rotation);
                 const marker = new maplibregl.Marker({ element }).setLngLat(center).addTo(map);
                 windMarkers.push({ marker, body, svg, rotation, bearing: wind.direction, ring });
             };
 
-            add(SURFACE_COLOR, 0, false, false);
+            add(SURFACE_COLOR, 0, true, false);
             if (document.getElementById('canopyToggle').checked) CANOPY_ALTITUDES.forEach(a => add(CANOPY_COLOR, a, true, true));
             if (document.getElementById('uppersToggle').checked) UPPER_ALTITUDES.forEach(a => add(UPPER_COLOR, a, true, true));
             layoutWinds();
