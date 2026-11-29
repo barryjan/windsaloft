@@ -1,7 +1,7 @@
 {
-  "name": "Skydiving Winds Aloft",
-  "short_name": "Winds Aloft",
-  "description": "Winds aloft forecast with wind arrows on a satellite map for skydiving.",
+  "name": "Winds Aloft Map",
+  "short_name": "Wind Map",
+  "description": "Winds aloft forecast with wind arrows on a satellite map",
   "id": "/windsaloft/",
   "start_url": "/windsaloft/",
   "scope": "/windsaloft/",
