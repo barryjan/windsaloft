@@ -10,7 +10,7 @@
     <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-title" content="Winds Aloft">
+    <meta name="apple-mobile-web-app-title" content="Wind Map">
     <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.20.0/dist/maplibre-gl.css">
     <style>
         * {
@@ -517,13 +517,10 @@
         }
 
         .bearing-readout {
-            padding: 2px 8px;
-            border-radius: 12px;
-            background: #0369a1;
-            border: 2px solid #fff;
             color: #fff;
             font-weight: 700;
             font-size: clamp(12px, 3.2vw, 15px);
+            text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 0 3px #000;
             pointer-events: none;
             white-space: nowrap;
         }
