@@ -865,9 +865,14 @@
             }
         }
 
-        function applyPadding() {
+        // The bottom padding keeps the location above the winds table. It is removed while the table is hidden.
+        function applyPadding(animate = false) {
+            if (!mapReady && animate) return;
+            const shown = document.getElementById('mapTableToggle').checked && !settings.windsHidden;
             const h = document.getElementById('map').clientHeight;
-            map.setPadding({ top: 0, left: 0, right: 0, bottom: Math.round(Math.min(TABLE_PAD, h * 0.4)) });
+            const padding = { top: 0, left: 0, right: 0, bottom: shown ? Math.round(Math.min(TABLE_PAD, h * 0.4)) : 0 };
+            if (animate) map.easeTo({ padding, duration: 300 });
+            else map.setPadding(padding);
         }
 
         function initMap() {
@@ -948,6 +953,7 @@
             document.getElementById('mapWindsTable').style.display = hidden ? 'none' : '';
             document.getElementById('hideWindsBtn').textContent = hidden ? 'Show Winds' : 'Hide Winds';
             fitMapTable();
+            applyPadding(true);
         }
 
         function metersPerPixel() {
@@ -1139,8 +1145,7 @@
                 const diff = orient.last === null ? 360 : Math.abs(((orient.heading - orient.last + 540) % 360) - 180);
                 if (diff < 1) return;
                 orient.last = orient.heading;
-                // Rotate around the location and keep it centered while the device turns.
-                map.jumpTo({ bearing: orient.heading, center: [currentLon, currentLat] });
+                map.setBearing(orient.heading);
             });
         }
 
@@ -1195,7 +1200,6 @@
                     orient.noSensor = false;
                     if (!orient.listening) await startCompass();
                     orient.mode = 'dynamic';
-                    if (mapReady) map.easeTo({ center: [currentLon, currentLat], duration: 300 });
                 } catch (err) {
                     mode = 'static';
                     showStatus(err.message || 'Compass unavailable.', 'error', 'orientationStatus');
@@ -1630,6 +1634,7 @@
         function applyMapTableVisibility() {
             document.getElementById('mapWindsDock').style.display = document.getElementById('mapTableToggle').checked ? 'flex' : 'none';
             fitMapTable();
+            applyPadding(true);
         }
 
         try { localStorage.removeItem('windsAloftCache'); } catch (e) { /* unused key from an older version */ }
