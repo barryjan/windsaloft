@@ -765,7 +765,6 @@
         const COMPASS_RADIUS = 900;   // meters
         const DEFAULT_ZOOM = 15;      // MapLibre zoom, one level below the old Leaflet zoom of 14
         const MAX_ZOOM = 15;
-        const TABLE_PAD = 216;        // px of bottom padding so the location sits above the map table
 
         let map = null;
         let mapReady = false;
@@ -991,12 +990,20 @@
             }
         }
 
-        // The bottom padding keeps the location above the winds table. It is removed while the table is hidden.
+        // The bottom padding keeps the location centered in the map area above the winds table. It follows the table's
+        // real size on screen (it scales and gains columns), and is 0 while the table is hidden or the Winds Table layer is off.
         function applyPadding(animate = false) {
             if (!mapReady && animate) return;
             const shown = document.getElementById('mapTableToggle').checked && !settings.windsHidden;
-            const h = document.getElementById('map').clientHeight;
-            const padding = { top: 0, left: 0, right: 0, bottom: shown ? Math.round(Math.min(TABLE_PAD, h * 0.4)) : 0 };
+            const mapEl = document.getElementById('map');
+            let bottom = 0;
+            if (shown) {
+                const dock = document.getElementById('mapWindsDock').getBoundingClientRect();
+                const area = mapEl.getBoundingClientRect();
+                bottom = dock.height ? Math.round(Math.min(Math.max(0, area.bottom - dock.top + 8), mapEl.clientHeight * 0.6)) : 0;
+            }
+            if (Math.abs(map.getPadding().bottom - bottom) < 2) return;
+            const padding = { top: 0, left: 0, right: 0, bottom };
             if (animate) map.easeTo({ padding, duration: 300 });
             else map.setPadding(padding);
         }
@@ -1663,6 +1670,7 @@
             if (!w || !h) return;
             const scale = Math.min(1, (mapEl.clientWidth - 16) / w, (mapEl.clientHeight * 0.5) / h);
             table.style.transform = `translateX(-50%) scale(${scale})`;
+            if (mapReady) applyPadding(true);
         }
 
         // ---------- Controls ----------
