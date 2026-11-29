@@ -516,6 +516,17 @@
             z-index: 5;
         }
 
+        .bearing-readout {
+            padding: 2px 8px;
+            border-radius: 12px;
+            background: #0369a1;
+            border: 2px solid #fff;
+            color: #fff;
+            font-weight: 700;
+            font-size: clamp(12px, 3.2vw, 15px);
+            pointer-events: none;
+            white-space: nowrap;
+        }
         .home-btn {
             position: absolute;
             top: 66px;
@@ -777,6 +788,7 @@
         let compassLabels = [];
         let compassRadiusM = null;
         let headingMarker = null;
+        let headingLabel = null;
         let settings = loadSettings();
 
         // ---------- Helpers ----------
@@ -1151,17 +1163,24 @@
         function updateHeadingArrow() {
             if (!mapReady || !compassVisible() || orient.mode !== 'dynamic' || orient.heading === null || compassRadiusM === null) {
                 if (headingMarker) headingMarker.remove();
+                if (headingLabel) headingLabel.remove();
                 headingMarker = null;
+                headingLabel = null;
                 return;
             }
+            const position = destinationPoint(currentLat, currentLon, orient.heading, compassRadiusM);
             if (!headingMarker) {
                 const element = document.createElement('div');
                 element.style.pointerEvents = 'none';
-                element.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" style="display:block"><path d="M12 2l8 18-8-5-8 5z" fill="#38bdf8" stroke="#000" stroke-width="1.5" stroke-linejoin="round"/></svg>';
-                headingMarker = new maplibregl.Marker({ element, rotationAlignment: 'map', pitchAlignment: 'map' })
-                    .setLngLat(destinationPoint(currentLat, currentLon, orient.heading, compassRadiusM)).addTo(map);
+                element.innerHTML = '<svg viewBox="0 0 24 24" width="26.4" height="26.4" style="display:block"><path d="M12 2l8 18-8-5-8 5z" fill="#38bdf8" stroke="#000" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+                headingMarker = new maplibregl.Marker({ element, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(position).addTo(map);
+                const label = document.createElement('div');
+                label.className = 'bearing-readout';
+                headingLabel = new maplibregl.Marker({ element: label, anchor: 'top', offset: [0, 16], rotationAlignment: 'viewport', pitchAlignment: 'viewport' }).setLngLat(position).addTo(map);
             }
-            headingMarker.setLngLat(destinationPoint(currentLat, currentLon, orient.heading, compassRadiusM)).setRotation(orient.heading);
+            headingMarker.setLngLat(position).setRotation(orient.heading);
+            headingLabel.setLngLat(position);
+            headingLabel.getElement().textContent = (Math.round(orient.heading) % 360) + '\u00b0';
         }
 
         // ---------- Wind arrows ----------
@@ -1577,7 +1596,7 @@
                 const step = { prev: idx <= 0, next: idx === -1 || idx >= last, now: false }[btn.dataset.hour];
                 btn.disabled = isFetching || step;
             });
-            for (const id of ['updateLocationBtn', 'getLocationBtn', 'pastePlusCodeBtn']) {
+            for (const id of ['updateLocationBtn', 'getLocationBtn', 'openGoogleMapBtn', 'pastePlusCodeBtn']) {
                 document.getElementById(id).disabled = isFetching;
             }
         }
