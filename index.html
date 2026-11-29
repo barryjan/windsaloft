@@ -292,13 +292,27 @@
         }
 
         /* Map winds table */
-        .map-winds-table {
+        .map-winds-dock {
             position: absolute;
             bottom: 16px;
             left: 0;
             right: 0;
             margin: 0 auto;
+            width: max-content;
             transform-origin: bottom center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            z-index: 5;
+        }
+
+        #hideWindsBtn {
+            flex: none;
+            padding: 6px 16px;
+        }
+
+        .map-winds-table {
             background: rgba(30, 41, 59, 0.85);
             border: 1px solid rgba(52, 65, 85, 0.5);
             border-radius: 8px;
@@ -317,12 +331,12 @@
         }
 
         .map-hours button {
-            flex: none;
+            flex: 1;
             padding: 5px 10px;
         }
 
         .map-time {
-            flex: 1;
+            margin-top: 8px;
             text-align: center;
             font-size: 12px;
             font-weight: 600;
@@ -450,7 +464,7 @@
                 padding-top: 64px;
             }
             .toggle-btn { top: 8px; right: 8px; width: 44px; height: 44px; font-size: 20px; }
-            .map-winds-table { bottom: 8px; }
+            .map-winds-dock { bottom: 8px; }
         }
 
         .sidebar.collapsed {
@@ -471,14 +485,19 @@
                     <text x="24" y="15" font-size="8" font-weight="700" fill="#fff" text-anchor="middle" transform="translate(0 0)">N</text>
                 </svg>
             </button>
+            <div class="map-winds-dock" id="mapWindsDock">
+            <button id="hideWindsBtn">Hide Winds</button>
             <div class="map-winds-table" id="mapWindsTable">
+                <div id="mapWindsBody">
                 <div class="map-hours">
                     <button data-hour="prev">← Hour</button>
-                    <span class="map-time" id="mapTime">--:--</span>
                     <button data-hour="now">Now</button>
                     <button data-hour="next">Hour →</button>
                 </div>
                 <div class="map-winds-columns" id="mapWindsColumns"></div>
+                <div class="map-time" id="mapTime">--:--</div>
+                </div>
+            </div>
             </div>
         </div>
         <div class="sidebar" id="sidebar">
@@ -553,6 +572,14 @@
                     <span class="layer-label">Dynamic (compass)</span>
                 </label>
                 <div class="status-message" id="orientationStatus" style="display: none;"></div>
+            </div>
+
+            <div class="map-section">
+                <h2>Wind Radius</h2>
+                <div class="location-info" style="display: flex; justify-content: space-between;">
+                    <span>Base diameter</span><span id="windDiameterValue">3.0 nm</span>
+                </div>
+                <input type="range" id="windDiameter" min="1" max="6" step="0.1" value="3" style="width: 100%;">
             </div>
 
             <div class="layers-section">
@@ -630,7 +657,7 @@
 
         const ARROW_PATH = 'M12 2l9 19-9-5-9 5z';
         const WIND_INNER = 60;        // radius of the first ring, px
-        const WIND_OUTER_M = 2800;    // radius of the outermost ring, meters
+        const DEFAULT_WIND_DIAMETER_NM = 3; // base diameter of the outermost ring
         const WIND_BOX = { width: 56, height: 56 };
         const WIND_FULL_SIZE_ZOOM = 12;
 
@@ -880,6 +907,18 @@
             return document.getElementById('compassToggle').checked;
         }
 
+        function windDiameterNm() {
+            const value = Number(settings.windDiameter);
+            return value >= 1 && value <= 6 ? value : DEFAULT_WIND_DIAMETER_NM;
+        }
+
+        function applyWindsTableHidden() {
+            const hidden = Boolean(settings.windsHidden);
+            document.getElementById('mapWindsTable').style.display = hidden ? 'none' : '';
+            document.getElementById('hideWindsBtn').textContent = hidden ? 'Show Winds' : 'Hide Winds';
+            fitMapTable();
+        }
+
         function metersPerPixel() {
             return 40075016.686 * Math.cos(currentLat * Math.PI / 180) / (512 * Math.pow(2, map.getZoom()));
         }
@@ -935,6 +974,12 @@
                         .setLngLat(destinationPoint(currentLat, currentLon, deg, radius + 120)).addTo(map));
                 }
             }
+            // North arrow on the ring. It is tied to the map, so it turns with it.
+            const arrow = document.createElement('div');
+            arrow.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" style="display:block"><path d="M12 2l8 18-8-5-8 5z" fill="#ef4444" stroke="#000" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+            arrow.style.pointerEvents = 'none';
+            compassLabels.push(new maplibregl.Marker({ element: arrow, rotationAlignment: 'map', pitchAlignment: 'map' })
+                .setLngLat(destinationPoint(currentLat, currentLon, 0, radius)).addTo(map));
             map.getSource('compass-ticks').setData({ type: 'FeatureCollection', features: ticks });
         }
 
@@ -995,7 +1040,7 @@
             if (!mapReady || !windMarkers.length) return;
             const zoom = map.getZoom();
             const mapBearing = map.getBearing();
-            const outer = WIND_OUTER_M / metersPerPixel();
+            const outer = windDiameterNm() * 1852 / 2 / metersPerPixel();
             const scale = Math.min(1, Math.pow(2, zoom - WIND_FULL_SIZE_ZOOM));
             const inner = WIND_INNER * scale;
             const width = WIND_BOX.width * scale;
@@ -1388,7 +1433,7 @@
 
         // Scales the whole table, hour buttons included, so it fits the map with no cut-off.
         function fitMapTable() {
-            const table = document.getElementById('mapWindsTable');
+            const table = document.getElementById('mapWindsDock');
             const mapEl = document.getElementById('map');
             table.style.transform = 'none';
             const w = table.offsetWidth, h = table.offsetHeight;
@@ -1477,6 +1522,25 @@
                 toggleBtn.textContent = '›';
             }
 
+            const slider = document.getElementById('windDiameter');
+            slider.value = windDiameterNm();
+            document.getElementById('windDiameterValue').textContent = `${windDiameterNm().toFixed(1)} nm`;
+            slider.addEventListener('input', () => {
+                settings.windDiameter = Number(slider.value);
+                document.getElementById('windDiameterValue').textContent = `${settings.windDiameter.toFixed(1)} nm`;
+                layoutWinds();
+            });
+            slider.addEventListener('change', () => {
+                try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* storage unavailable */ }
+            });
+
+            applyWindsTableHidden();
+            document.getElementById('hideWindsBtn').addEventListener('click', () => {
+                settings.windsHidden = !settings.windsHidden;
+                try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* storage unavailable */ }
+                applyWindsTableHidden();
+            });
+
             document.querySelectorAll('input[name="baseLayer"]').forEach(input => input.addEventListener('change', () => {
                 settings.baseLayer = input.value;
                 try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* storage unavailable */ }
@@ -1489,7 +1553,7 @@
         }
 
         function applyMapTableVisibility() {
-            document.getElementById('mapWindsTable').style.display = document.getElementById('mapTableToggle').checked ? 'block' : 'none';
+            document.getElementById('mapWindsDock').style.display = document.getElementById('mapTableToggle').checked ? 'flex' : 'none';
             fitMapTable();
         }
 
