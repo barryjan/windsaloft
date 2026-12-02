@@ -524,6 +524,38 @@
             pointer-events: none;
             white-space: nowrap;
         }
+        .loading-modal {
+            position: fixed;
+            inset: 0;
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(15, 23, 42, 0.85);
+        }
+        .loading-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+            max-width: 80vw;
+            padding: 20px 28px;
+            border-radius: 12px;
+            background: #1e293b;
+            border: 1px solid #334155;
+            color: #fff;
+            font-size: clamp(14px, 4vw, 18px);
+            text-align: center;
+        }
+        .loading-spinner {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border: 4px solid #475569;
+            border-top-color: #38bdf8;
+            animation: loading-spin 0.9s linear infinite;
+        }
+        @keyframes loading-spin { to { transform: rotate(360deg); } }
         .home-btn {
             position: absolute;
             top: 66px;
@@ -575,6 +607,13 @@
 <body>
     <button class="toggle-btn" id="toggleBtn">›</button>
     <div class="container">
+        <div class="loading-modal" id="loadingModal" role="alertdialog" aria-live="polite">
+            <div class="loading-box">
+                <div class="loading-spinner" id="loadingSpinner"></div>
+                <div id="loadingText">Loading winds…</div>
+                <button id="loadingRetry" style="display:none">Retry</button>
+            </div>
+        </div>
         <div class="map-wrap">
             <div id="map"></div>
             <button class="compass-dial" id="compassDial" title="Orientation: Static (tap for Dynamic)" aria-label="Toggle static or dynamic orientation">
@@ -642,7 +681,7 @@
 
                 <div style="display: flex; gap: 8px; margin-top: 8px;">
                     <button id="updateLocationBtn" style="flex: 1;">Update</button>
-                    <button id="getLocationBtn" style="flex: 1;">Get Location</button>
+                    <button id="getLocationBtn" style="flex: 1;">Device Location</button>
                 </div>
 
                 <div style="display: flex; gap: 8px; margin-top: 8px;">
@@ -775,6 +814,7 @@
 
         let map = null;
         let mapReady = false;
+        let mapLoaded = false;
         let currentLat = null;
         let currentLon = null;
         let allWindsData = [];
@@ -1016,6 +1056,33 @@
             else map.setPadding(padding);
         }
 
+        function startMapLayers() {
+            if (!mapLoaded || mapReady || !allWindsData.length) return;
+            for (const [id, url, attribution] of BASE_SOURCES) {
+                map.addSource(id, { type: 'raster', tiles: [url], tileSize: 256, maxzoom: 17, attribution });
+                map.addLayer({ id, type: 'raster', source: id, layout: { visibility: id === 'imagery' ? 'visible' : 'none' } });
+            }
+            setBaseLayer(settings.baseLayer);
+            addCompassLayers();
+            applyPadding();
+            map.jumpTo({ center: [currentLon, currentLat] });
+            mapReady = true;
+            drawCompass();
+            updateMarkers();
+            restoreOrientation();
+        }
+
+        function showLoading(text, failed = false) {
+            document.getElementById('loadingText').textContent = text;
+            document.getElementById('loadingSpinner').style.display = failed ? 'none' : 'block';
+            document.getElementById('loadingRetry').style.display = failed ? 'inline-block' : 'none';
+            document.getElementById('loadingModal').style.display = 'flex';
+        }
+
+        function hideLoading() {
+            document.getElementById('loadingModal').style.display = 'none';
+        }
+
         function initMap() {
             loadLocation();
             applySettings();
@@ -1032,19 +1099,10 @@
             });
             map.touchPitch.disable();
 
+            // Map layers are added only after the winds have been fetched (see startMapLayers).
             map.on('load', () => {
-                for (const [id, url, attribution] of BASE_SOURCES) {
-                    map.addSource(id, { type: 'raster', tiles: [url], tileSize: 256, maxzoom: 17, attribution });
-                    map.addLayer({ id, type: 'raster', source: id, layout: { visibility: id === 'imagery' ? 'visible' : 'none' } });
-                }
-                setBaseLayer(settings.baseLayer);
-                addCompassLayers();
-                applyPadding();
-                map.jumpTo({ center: [currentLon, currentLat] });
-                mapReady = true;
-                drawCompass();
-                updateMarkers();
-                restoreOrientation();
+                mapLoaded = true;
+                startMapLayers();
             });
 
             map.on('zoom', () => { if (mapReady) { layoutWinds(); } });
@@ -1060,6 +1118,7 @@
             });
 
             bindControls();
+            document.getElementById('loadingRetry').addEventListener('click', loadForecast);
             loadForecast();
         }
 
@@ -1543,6 +1602,7 @@
             if (isFetching) return;
             isFetching = true;
             updateButtonStates();
+            showLoading('Loading winds…');
 
             try {
                 if (!forecastCache) forecastCache = loadForecastCache();
@@ -1573,6 +1633,7 @@
                 allWindsData = buildProfile(data, idx);
 
                 updateWindsTable();
+                startMapLayers();
                 updateMarkers();
 
                 const when = new Date(forecastCache.fetchedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
@@ -1580,9 +1641,11 @@
             } catch (error) {
                 console.error(error);
                 showStatus('Error: ' + error.message, 'error');
+                if (!mapReady) showLoading('Could not load winds: ' + error.message, true);
             } finally {
                 isFetching = false;
                 updateButtonStates();
+                if (document.getElementById('loadingRetry').style.display === 'none') hideLoading();
             }
         }
 
